@@ -6,6 +6,7 @@
  "engine": "InnoDB",
  "field_order": [
   "job_map",
+  "cutting_order",
   "garment_order",
   "style",
   "colour",
@@ -36,6 +37,14 @@
    "label": "Job Map",
    "options": "Job Map",
    "reqd": 1
+  },
+  {
+   "fieldname": "cutting_order",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Cutting Order",
+   "options": "Cutting Order",
+   "description": "The open Cutting Order this is cut for; it cannot be exceeded."
   },
   {
    "fieldname": "garment_order",
@@ -179,7 +188,7 @@
  "index_web_pages_for_search": 0,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-11-17 12:00:00.000000",
+ "modified": "2026-12-08 11:00:00.000000",
  "modified_by": "Administrator",
  "module": "Velocity CTP",
  "name": "Cutting Marker",

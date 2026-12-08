@@ -6,12 +6,15 @@ const CR_METHOD = "velocity_ctp.velocity_ctp.doctype.cut_receive.cut_receive.";
 frappe.ui.form.on("Cut Receive", {
 	setup(frm) {
 		frm.set_query("job_map", () => ({ filters: { status: "Ready to Cut" } }));
+		frm.set_query("cutting_order", () => ({
+			filters: { job_map: frm.doc.job_map || "", docstatus: 1, status: ["in", ["Open", "Partly Cut"]] },
+		}));
 		frm.set_query("service_order", () => ({
 			query: "velocity_ctp.procurement.services.service_order_query",
 			filters: { supplier: frm.doc.cutting_party },
 		}));
 		frm.set_query("cutting_marker", "markers", () => ({
-			filters: { job_map: frm.doc.job_map || "", docstatus: 1, status: "Planned" },
+			filters: { job_map: frm.doc.job_map || "", cutting_order: frm.doc.cutting_order || "", docstatus: 1, status: "Planned" },
 		}));
 	},
 

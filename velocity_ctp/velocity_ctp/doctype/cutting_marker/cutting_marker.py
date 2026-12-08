@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
+
 import frappe
 from frappe import _
 from frappe.model.document import Document
@@ -17,6 +19,7 @@ class CuttingMarker(Document):
 		self.validate_job_map_and_order()
 		self.validate_sizes()
 		self.calculate()
+		self.validate_cutting_order()
 		self.validate_fabric()
 		if self.docstatus == 0:
 			self.status = "Planned"
@@ -111,6 +114,64 @@ class CuttingMarker(Document):
 				frappe.throw(_("Size Ratio row {0}: ratio must be greater than zero.").format(row.idx))
 			row.size = sizes[size.lower()]
 			row.inseam = inseams.get(inseam.lower()) if inseams else None
+
+	def validate_cutting_order(self) -> None:
+		"""A marker is made for an open Cutting Order of the same Job Map and cannot plan more pieces of a
+		size than the Cutting Order leaves (with the cut-over tolerance)."""
+		from velocity_ctp.velocity_ctp.doctype.cutting_order.cutting_order import allowed_qty
+
+		if not self.cutting_order:
+			if self.docstatus == 0:
+				frappe.throw(_("Please select the Cutting Order this marker is for."))
+			return
+		co = frappe.get_doc("Cutting Order", self.cutting_order)
+		if self.docstatus == 0:
+			co.check_open()
+		if co.job_map != self.job_map:
+			frappe.throw(
+				_("Cutting Order {0} is for Job Map {1}, not {2}.").format(
+					frappe.bold(co.name), co.job_map, self.job_map
+				)
+			)
+		if co.cutting_party and not self.cutting_party:
+			self.cutting_party = co.cutting_party
+		planned = co.quantities()
+		used = defaultdict(int)
+		for m in frappe.get_all(
+			"Cutting Marker",
+			filters={"cutting_order": co.name, "docstatus": 1, "name": ("!=", self.name or "")},
+			pluck="name",
+		):
+			marker = frappe.db.get_value("Cutting Marker", m, ["garment_order", "colour"], as_dict=True)
+			for s in frappe.get_all(
+				"Cutting Marker Size",
+				filters={"parent": m, "parenttype": "Cutting Marker"},
+				fields=["size", "inseam", "planned_pieces"],
+			):
+				used[ledger.piece_key(marker.garment_order, marker.colour, s.size, s.inseam)] += cint(
+					s.planned_pieces
+				)
+		for row in self.size_ratio:
+			key = ledger.piece_key(self.garment_order, self.colour, row.size, row.inseam)
+			label = f"{self.colour} / {size_label(row.size, row.inseam)}"
+			if key not in planned:
+				frappe.throw(
+					_("Size Ratio row {0}: {1} of {2} is not on Cutting Order {3}.").format(
+						row.idx, label, self.garment_order, frappe.bold(co.name)
+					),
+					title=_("Not on the Cutting Order"),
+				)
+			allowed = allowed_qty(planned[key])
+			if used[key] + cint(row.planned_pieces) > allowed:
+				frappe.throw(
+					_(
+						"Size Ratio row {0}: {1} plans {2} pieces, but Cutting Order {3} has {4} to cut (with tolerance "
+						"{5}) and other markers already plan {6}."
+					).format(
+						row.idx, label, cint(row.planned_pieces), frappe.bold(co.name), planned[key], allowed, used[key]
+					),
+					title=_("More Than the Cutting Order"),
+				)  # fmt: skip
 
 	def calculate(self) -> None:
 		if flt(self.marker_length) <= 0:

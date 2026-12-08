@@ -1,0 +1,265 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "CO-.YY.-.#####",
+ "creation": "2026-12-08 11:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "job_map",
+  "planned_date",
+  "cutting_type",
+  "cutting_party",
+  "service_order",
+  "column_break_1",
+  "company",
+  "status",
+  "per_cut",
+  "cutting_request",
+  "section_lines",
+  "items",
+  "total_qty",
+  "column_break_2",
+  "total_cut_qty",
+  "section_remarks",
+  "remarks",
+  "amended_from"
+ ],
+ "fields": [
+  {
+   "fieldname": "job_map",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Job Map",
+   "options": "Job Map",
+   "reqd": 1,
+   "description": "Only a Job Map that is Ready to Cut."
+  },
+  {
+   "default": "Today",
+   "fieldname": "planned_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Planned Cutting Date",
+   "reqd": 1
+  },
+  {
+   "default": "In-house",
+   "fieldname": "cutting_type",
+   "fieldtype": "Select",
+   "in_standard_filter": 1,
+   "label": "Cutting By",
+   "options": "In-house\nContractor",
+   "reqd": 1
+  },
+  {
+   "depends_on": "eval:doc.cutting_type=='Contractor'",
+   "fieldname": "cutting_party",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Cutting Contractor",
+   "mandatory_depends_on": "eval:doc.cutting_type=='Contractor'",
+   "options": "Supplier"
+  },
+  {
+   "depends_on": "eval:doc.cutting_type=='Contractor'",
+   "description": "The contractor's Service Order (a Purchase Order with a Cutting row for each garment order).",
+   "fieldname": "service_order",
+   "fieldtype": "Link",
+   "label": "Service Order",
+   "options": "Purchase Order"
+  },
+  {
+   "fieldname": "column_break_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1,
+   "remember_last_selected_value": 1
+  },
+  {
+   "default": "Draft",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Status",
+   "no_copy": 1,
+   "options": "Draft\nOpen\nPartly Cut\nCut\nClosed\nCancelled",
+   "read_only": 1
+  },
+  {
+   "fieldname": "per_cut",
+   "fieldtype": "Percent",
+   "label": "% Cut",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "cutting_request",
+   "fieldtype": "Link",
+   "label": "Latest Cutting Request",
+   "no_copy": 1,
+   "options": "Material Request",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_lines",
+   "fieldtype": "Section Break",
+   "label": "What to Cut"
+  },
+  {
+   "description": "One row per order colour, size and inseam. Get Lines fills the cutting quantity not yet cut or planned on another Cutting Order.",
+   "fieldname": "items",
+   "fieldtype": "Table",
+   "label": "Lines",
+   "options": "Cutting Order Item",
+   "reqd": 1
+  },
+  {
+   "fieldname": "total_qty",
+   "fieldtype": "Int",
+   "label": "Total to Cut",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "total_cut_qty",
+   "fieldtype": "Int",
+   "label": "Total Cut",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_remarks",
+   "fieldtype": "Section Break",
+   "label": "Remarks",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "remarks",
+   "fieldtype": "Small Text",
+   "label": "Remarks"
+  },
+  {
+   "fieldname": "amended_from",
+   "fieldtype": "Link",
+   "label": "Amended From",
+   "no_copy": 1,
+   "options": "Cutting Order",
+   "print_hide": 1,
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "is_submittable": 1,
+ "links": [
+  {
+   "link_doctype": "Cutting Marker",
+   "link_fieldname": "cutting_order",
+   "group": "Cutting"
+  },
+  {
+   "link_doctype": "Cut Receive",
+   "link_fieldname": "cutting_order",
+   "group": "Cutting"
+  },
+  {
+   "link_doctype": "Material Request",
+   "link_fieldname": "cutting_order",
+   "group": "Fabric"
+  }
+ ],
+ "modified": "2026-12-08 11:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Velocity CTP",
+ "name": "Cutting Order",
+ "naming_rule": "Expression (old style)",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "amend": 1,
+   "cancel": 1,
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "submit": 1,
+   "write": 1
+  },
+  {
+   "amend": 1,
+   "cancel": 1,
+   "create": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Velocity Cutting",
+   "share": 1,
+   "submit": 1,
+   "write": 1
+  },
+  {
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Velocity Cutting Approver"
+  },
+  {
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Velocity Production"
+  },
+  {
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Velocity Merchandiser"
+  }
+ ],
+ "search_fields": "job_map,cutting_party",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [
+  {
+   "color": "Blue",
+   "title": "Open"
+  },
+  {
+   "color": "Orange",
+   "title": "Partly Cut"
+  },
+  {
+   "color": "Green",
+   "title": "Cut"
+  },
+  {
+   "color": "Gray",
+   "title": "Closed"
+  },
+  {
+   "color": "Red",
+   "title": "Cancelled"
+  }
+ ],
+ "track_changes": 1
+}

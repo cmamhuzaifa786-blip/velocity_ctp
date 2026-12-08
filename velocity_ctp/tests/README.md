@@ -31,6 +31,16 @@ inside a savepoint, checks the codes (STYLE-KHA-32-30) and the line validation, 
 bench --site velocity.local execute velocity_ctp.tests.test_inseam.run
 ```
 
+## Cutting Order and Cutting Request
+
+On a Ready to Cut Job Map with pieces still to cut: Get Lines, the cap against the order, a Cutting Request that
+goes to Pending Cutting Approval (Velocity Cutting Approver, not the maker) and a Fabric Issue refused without a
+request. Rolled back afterwards:
+
+```bash
+bench --site velocity.local execute velocity_ctp.tests.test_cutting_order.run
+```
+
 ## Screenshot check
 
 `screenshots/run.js` opens the Velocity pages in a headless Chromium and saves full-page screenshots.

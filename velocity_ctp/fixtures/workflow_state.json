@@ -70,5 +70,14 @@
   "name": "Issued",
   "style": "Success",
   "workflow_state_name": "Issued"
+ },
+ {
+  "docstatus": 0,
+  "doctype": "Workflow State",
+  "icon": "",
+  "modified": "2026-12-08 11:00:00.000000",
+  "name": "Pending Cutting Approval",
+  "style": "Warning",
+  "workflow_state_name": "Pending Cutting Approval"
  }
 ]

@@ -548,6 +548,7 @@ def stage_cutting(orders: list[frappe._dict], context: dict) -> dict[str, StageS
 	):
 		targets[(order, (colour or "").lower())] = [colour, cint(qty)]
 	cut_of = colour_maps(names)
+	planning = cutting_orders_by_order(names)
 	result: dict[str, StageState] = {}
 	for o in orders:
 		done, target = cint(cut.get(o.name)), cint(o.total_cutting_qty)
@@ -559,8 +560,10 @@ def stage_cutting(orders: list[frappe._dict], context: dict) -> dict[str, StageS
 			mapped = cut_of.get((order, key))
 			name = _("{0} (cut {1})").format(colour, mapped) if mapped else colour
 			parts.append(f"{name}: {by_colour.get((order, key), 0)}/{qty}")
-		hint = " · ".join(parts)
-		if not done:
+		hint = " · ".join(parts + planning.get(o.name, {}).get("hint", []))
+		if not done and planning.get(o.name):
+			result[o.name] = {"state": "active", "detail": planning[o.name]["detail"], "hint": hint}
+		elif not done:
 			result[o.name] = {"state": "pending", "detail": _("Not started"), "hint": hint}
 		elif target and done >= target:
 			result[o.name] = {
@@ -574,6 +577,36 @@ def stage_cutting(orders: list[frappe._dict], context: dict) -> dict[str, StageS
 				"detail": _("{0}/{1} · {2}%").format(done, target, percent),
 				"hint": hint,
 			}
+	return result
+
+
+def cutting_orders_by_order(names: list[str]) -> dict[str, dict]:
+	"""Open Cutting Orders of each order with their Cutting Request state, for the Cutting stage before
+	anything is cut: {order: {"detail", "hint": [..]}}."""
+	rows = frappe.db.sql(
+		"""select distinct coi.garment_order, co.name, co.status,
+			(select mr.workflow_state from `tabMaterial Request` mr
+			 where mr.cutting_order = co.name and mr.docstatus < 2 order by mr.creation desc limit 1) request_state,
+			(select mr.per_ordered from `tabMaterial Request` mr
+			 where mr.cutting_order = co.name and mr.docstatus = 1 order by mr.creation desc limit 1) issued
+		from `tabCutting Order Item` coi join `tabCutting Order` co on co.name = coi.parent
+		where co.docstatus = 1 and co.status in ('Open', 'Partly Cut') and coi.garment_order in %(o)s
+		order by co.creation""",
+		{"o": names or [""]},
+		as_dict=True,
+	)
+	result: dict[str, dict] = {}
+	for r in rows:
+		if r.issued is not None and flt(r.issued) >= 100:
+			step = _("fabric issued")
+		elif r.issued is not None:
+			step = _("fabric {0}% issued").format(flt(r.issued, 0))
+		elif r.request_state:
+			step = _("request {0}").format(_(r.request_state).lower())
+		else:
+			step = _("no request yet")
+		entry = result.setdefault(r.garment_order, {"detail": f"{r.name} · {step}", "hint": []})
+		entry["hint"].append(_("Cutting Order {0}: {1}").format(r.name, step))
 	return result
 
 

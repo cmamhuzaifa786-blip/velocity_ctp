@@ -25,6 +25,7 @@ class CutReceive(Document):
 		self.validate_row_markers(markers)
 		self.sync_from_markers(markers)
 		self.validate_pieces()
+		self.validate_cutting_order(markers)
 		self.validate_fabric()
 		self.set_rates()
 		self.calculate_totals()
@@ -126,6 +127,9 @@ class CutReceive(Document):
 		for row in self.markers:
 			frappe.db.set_value("Cutting Marker", row.cutting_marker, "status", "Cut")
 		self.db_set("bundle_count", bundles.create_bundles(self))
+		from velocity_ctp.velocity_ctp.doctype.cutting_order.cutting_order import update_progress
+
+		update_progress(self.cutting_order)
 
 	def before_cancel(self) -> None:
 		allowed, reason = bundles.can_cancel_cut_receive(self.name)
@@ -149,6 +153,9 @@ class CutReceive(Document):
 				update_modified=False,
 			)
 		self.db_set("absorbed_amount", 0)
+		from velocity_ctp.velocity_ctp.doctype.cutting_order.cutting_order import update_progress
+
+		update_progress(self.cutting_order)
 
 	def store_fabric_cost(self, groups: list[dict], valuation: list[dict[str, dict]]) -> None:
 		"""Store the fabric value posted to each piece row (marker + variant) by the Repack."""
@@ -194,7 +201,7 @@ class CutReceive(Document):
 			for m in frappe.get_all(
 				"Cutting Marker",
 				filters={"name": ("in", names)},
-				fields=["name", "docstatus", "status", "job_map", "garment_order", "colour", "fabric_item",
+				fields=["name", "docstatus", "status", "job_map", "cutting_order", "garment_order", "colour", "fabric_item",
 				        "batch_no", "fabric_required", "total_planned_pieces"],
 			)
 		}  # fmt: skip
@@ -381,6 +388,70 @@ class CutReceive(Document):
 						allowed, already, qty, already + qty, already + qty - allowed,
 					),
 					title=_("Over-Cut"),
+				)  # fmt: skip
+
+	def validate_cutting_order(self, markers: list[frappe._dict]) -> None:
+		"""All markers belong to this Cutting Order, and the cut pieces of each line stay within it."""
+		from velocity_ctp.velocity_ctp.doctype.cutting_order.cutting_order import allowed_qty, line_key
+
+		if not self.cutting_order:
+			if self.docstatus == 0:
+				frappe.throw(_("Please select the Cutting Order."))
+			return
+		co = frappe.get_doc("Cutting Order", self.cutting_order)
+		if self.docstatus == 0:
+			co.check_open()
+		if co.job_map != self.job_map:
+			frappe.throw(
+				_("Cutting Order {0} is for Job Map {1}, not {2}.").format(
+					frappe.bold(co.name), co.job_map, self.job_map
+				)
+			)
+		for row, marker in zip(self.markers, markers, strict=True):
+			if marker.cutting_order != co.name:
+				frappe.throw(
+					_("Markers row {0}: Cutting Marker {1} is for Cutting Order {2}, not {3}.").format(
+						row.idx, row.cutting_marker, marker.cutting_order or _("none"), co.name
+					)
+				)
+		if co.cutting_party and not self.cutting_party:
+			self.cutting_party = co.cutting_party
+		if co.service_order and not self.service_order:
+			self.service_order = co.service_order
+		planned = co.quantities()
+		before: dict[tuple, int] = defaultdict(int)
+		cr = frappe.qb.DocType("Cut Receive")
+		crp = frappe.qb.DocType("Cut Receive Piece")
+		for order, colour, size, inseam, qty in (
+			frappe.qb.from_(crp)
+			.inner_join(cr)
+			.on(cr.name == crp.parent)
+			.select(crp.garment_order, crp.colour, crp.size, crp.inseam, crp.cut_qty)
+			.where(
+				(cr.docstatus == 1)
+				& (cr.cutting_order == co.name)
+				& (cr.name != (self.name or ""))
+				& (crp.parenttype == "Cut Receive")
+			)
+			.run()
+		):
+			before[ledger.piece_key(order, colour, size, inseam)] += cint(qty)
+		this: dict[tuple, int] = defaultdict(int)
+		for p in self.pieces:
+			this[line_key(p)] += cint(p.cut_qty)
+		for key, qty in this.items():
+			allowed = allowed_qty(planned.get(key, 0))
+			if before[key] + qty > allowed:
+				row = next(p for p in self.pieces if line_key(p) == key)
+				frappe.throw(
+					_(
+						"{0} / {1} of {2}: Cutting Order {3} has {4} to cut (with tolerance {5}); already cut {6} + "
+						"this Cut Receive {7} is more."
+					).format(
+						row.colour, size_label(row.size, row.inseam), row.garment_order, frappe.bold(co.name),
+						planned.get(key, 0), allowed, before[key], qty,
+					),
+					title=_("More Than the Cutting Order"),
 				)  # fmt: skip
 
 	def validate_row_markers(self, markers: list[frappe._dict]) -> None:

@@ -171,7 +171,10 @@ doc_events = {
 		"on_trash": "velocity_ctp.velocity_ctp.doctype.garment_order.garment_order.clear_sales_order_link",
 	},
 	"Material Request": {
-		"validate": BUYING + "material_request_validate",
+		"validate": [
+			BUYING + "material_request_validate",
+			"velocity_ctp.cutting.requests.validate_cutting_request",
+		],
 	},
 	"Purchase Order": {
 		"before_validate": BUYING + "purchase_order_before_validate",
@@ -218,6 +221,8 @@ VELOCITY_CUSTOM_FIELDS = [
 	"Material Request-department",
 	"Material Request-purpose",
 	"Material Request-rejection_reason",
+	"Material Request-cutting_order",
+	"Material Request-job_map",
 	"Purchase Order-section_velocity",
 	"Purchase Order-po_category",
 	"Purchase Order-po_type",
@@ -294,6 +299,7 @@ VELOCITY_WORKFLOW_STATES = [
 	"Pending Approval",
 	"Pending 1st Approval",
 	"Pending 2nd Approval",
+	"Pending Cutting Approval",
 	"Approved",
 	"Rejected",
 	"Cancelled",
@@ -315,6 +321,7 @@ fixtures = [
 					"Velocity Costing",
 					"Velocity Costing Approver",
 					"Velocity Requisition Approver",
+					"Velocity Cutting Approver",
 					"Velocity PO Approver L1",
 					"Velocity PO Approver L2",
 					"Velocity Gate",

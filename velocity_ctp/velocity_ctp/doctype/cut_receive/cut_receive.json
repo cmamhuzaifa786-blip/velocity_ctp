@@ -6,6 +6,7 @@
  "engine": "InnoDB",
  "field_order": [
   "job_map",
+  "cutting_order",
   "cutting_party",
   "piece_rate",
   "service_order",
@@ -43,6 +44,14 @@
    "label": "Job Map",
    "options": "Job Map",
    "reqd": 1
+  },
+  {
+   "fieldname": "cutting_order",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Cutting Order",
+   "options": "Cutting Order",
+   "description": "The open Cutting Order this is cut for; it cannot be exceeded."
   },
   {
    "fieldname": "cutting_party",
@@ -230,7 +239,7 @@
  "index_web_pages_for_search": 0,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-11-16 10:00:00.000000",
+ "modified": "2026-12-08 11:00:00.000000",
  "modified_by": "Administrator",
  "module": "Velocity CTP",
  "name": "Cut Receive",

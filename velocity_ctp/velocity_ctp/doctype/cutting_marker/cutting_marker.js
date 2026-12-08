@@ -6,6 +6,9 @@ const MK_METHOD = "velocity_ctp.velocity_ctp.doctype.cutting_marker.cutting_mark
 frappe.ui.form.on("Cutting Marker", {
 	setup(frm) {
 		frm.set_query("job_map", () => ({ filters: { status: "Ready to Cut" } }));
+		frm.set_query("cutting_order", () => ({
+			filters: { job_map: frm.doc.job_map || "", docstatus: 1, status: ["in", ["Open", "Partly Cut"]] },
+		}));
 		frm.set_query("garment_order", () => ({
 			filters: { name: ["in", frm.vt_orders && frm.vt_orders.length ? frm.vt_orders : [""]] },
 		}));

@@ -1,0 +1,95 @@
+{
+ "actions": [],
+ "creation": "2026-12-08 11:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "garment_order",
+  "style",
+  "colour",
+  "size",
+  "inseam",
+  "cutting_qty",
+  "qty",
+  "cut_qty"
+ ],
+ "fields": [
+  {
+   "columns": 2,
+   "fieldname": "garment_order",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Garment Order",
+   "options": "Garment Order",
+   "reqd": 1
+  },
+  {
+   "fieldname": "style",
+   "fieldtype": "Link",
+   "label": "Style",
+   "options": "Style",
+   "read_only": 1
+  },
+  {
+   "columns": 2,
+   "fieldname": "colour",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Colour",
+   "reqd": 1
+  },
+  {
+   "columns": 1,
+   "fieldname": "size",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Size",
+   "reqd": 1
+  },
+  {
+   "columns": 1,
+   "fieldname": "inseam",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Inseam"
+  },
+  {
+   "columns": 1,
+   "fieldname": "cutting_qty",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "Order Cutting Qty",
+   "read_only": 1
+  },
+  {
+   "columns": 1,
+   "fieldname": "qty",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "Qty to Cut",
+   "reqd": 1
+  },
+  {
+   "columns": 1,
+   "fieldname": "cut_qty",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "Cut",
+   "no_copy": 1,
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-08 11:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Velocity CTP",
+ "name": "Cutting Order Item",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

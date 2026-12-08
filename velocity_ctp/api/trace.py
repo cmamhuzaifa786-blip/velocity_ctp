@@ -179,6 +179,8 @@ class Trace:
 		self.quality_inspections()
 		self.purchase_invoices()
 		self.accessories()
+		self.cutting_orders()
+		self.cutting_requests()
 		self.fabric_issues()
 		self.cutting()
 		self.bundles()
@@ -596,19 +598,76 @@ class Trace:
 								check=check, message=message))  # fmt: skip
 		self.add("accessories", _("Accessory Allocations and Issues"), docs)
 
+	def cutting_orders(self) -> None:
+		names = parents("Cutting Order Item", {"garment_order": self.go.name}, "Cutting Order")
+		docs = []
+		for co in live("Cutting Order", [["name", "in", names or [""]]],
+					   ["name", "planned_date", "docstatus", "status", "cutting_type", "cutting_party", "job_map",
+						"total_qty", "total_cut_qty", "per_cut", "service_order"]):  # fmt: skip
+			lines = frappe.get_all("Cutting Order Item", filters={"parent": co.name, "garment_order": self.go.name},
+								   fields=["qty", "cut_qty"])  # fmt: skip
+			qty = sum(cint(r.qty) for r in lines)
+			cut = sum(cint(r.cut_qty) for r in lines)
+			check, message = draft_note(co)
+			if check == OK and co.cutting_type == "Contractor" and not co.service_order:
+				check, message = WARN, _("Contractor cutting without a service order.")
+			docs.append(
+				row("Cutting Order", co.name, co.planned_date, _(co.status), party=co.cutting_party or _("In-house"), qty=qty,
+					details=_("This order {0} pcs · cut {1} · {2}% of the Cutting Order cut").format(
+						qty_str(qty), qty_str(cut), flt(co.per_cut, 1)),
+					check=check, message=message)
+			)  # fmt: skip
+		self.cutting_order_names = [d["name"] for d in docs]
+		if not docs and self.has_cutting():
+			# Orders cut before Cutting Orders existed: flagged, not a break.
+			docs = [row(None, None, check=WARN, message=_("Cut without a Cutting Order."))]
+		self.add("cutting_order", _("Cutting Orders"), docs)
+
+	def cutting_requests(self) -> None:
+		docs = []
+		names = self.cutting_order_names or ["__none__"]  # "in ['']" would also match requests without one
+		for mr in live("Material Request", [["cutting_order", "in", names]],
+					   ["name", "transaction_date", "status", "workflow_state", "docstatus", "per_ordered",
+						"cutting_order"]):  # fmt: skip
+			items = frappe.get_all(
+				"Material Request Item", filters={"parent": mr.name}, fields=["item_code", "qty"]
+			)
+			check, message = OK, None
+			if cint(mr.docstatus) == 0:
+				check, message = WARN, _("Waiting for approval by a Velocity Cutting Approver.")
+			elif flt(mr.per_ordered) < 100 - EPS:
+				check, message = WARN, _("Fabric not fully issued yet.")
+			docs.append(
+				row("Material Request", mr.name, mr.transaction_date, _(mr.workflow_state or mr.status),
+					workflow_approver("Material Request", mr.name), qty=sum(flt(i.qty) for i in items),
+					details=_("Cutting Order {0} · {1} · issued {2}%").format(
+						mr.cutting_order, ", ".join(sorted({i.item_code for i in items})), flt(mr.per_ordered, 1)),
+					check=check, message=message)
+			)  # fmt: skip
+		if not docs and self.cutting_order_names and self.has_cutting():
+			from velocity_ctp.cutting.settings import get_settings
+
+			if not cint(get_settings().allow_fabric_issue_without_request):
+				docs = [row(None, None, check=FAIL, message=_("Fabric issued without a Cutting Request."))]
+		self.add("cutting_request", _("Cutting Requests"), docs)
+
 	def fabric_issues(self) -> None:
 		docs = []
 		for fi in live("Fabric Issue", [["job_map", "in", self.job_map_names or [""]]],
-					   ["name", "posting_date", "docstatus", "issue_type", "total_qty", "cutting_party", "job_map"]):  # fmt: skip
+					   ["name", "posting_date", "docstatus", "issue_type", "total_qty", "cutting_party", "job_map",
+						"material_request"]):  # fmt: skip
 			items = frappe.get_all(
 				"Fabric Issue Item", filters={"parent": fi.name}, fields=["batch_no", "fabric_item"]
 			)
 			check, message = draft_note(fi)
+			if check == OK and fi.issue_type == "Issue" and not fi.material_request:
+				check, message = WARN, _("Issued without a Cutting Request.")
 			docs.append(
 				row("Fabric Issue", fi.name, fi.posting_date, doc_status(fi), party=fi.cutting_party, qty=fi.total_qty,
 					details=_("{0} · {1} m · lot {2}").format(_(fi.issue_type), qty_str(fi.total_qty),
 						", ".join(sorted({i.batch_no for i in items if i.batch_no})) or "—")
-					+ (" · " + _("Job Map {0}").format(fi.job_map) if len(self.job_map_names) > 1 else ""),
+					+ (" · " + _("Job Map {0}").format(fi.job_map) if len(self.job_map_names) > 1 else "")
+					+ (" · " + _("request {0}").format(fi.material_request) if fi.material_request else ""),
 					check=check, message=message)
 			)  # fmt: skip
 		self.add("fabric_issue", _("Fabric Issues"), docs, required=self.has_cutting(),
@@ -618,8 +677,10 @@ class Trace:
 		markers = []
 		for mk in live("Cutting Marker", {"garment_order": self.go.name},
 					   ["name", "creation", "docstatus", "status", "colour", "batch_no", "no_of_plies", "marker_length",
-						"total_planned_pieces", "fabric_required", "cutting_party"]):  # fmt: skip
+						"total_planned_pieces", "fabric_required", "cutting_party", "cutting_order"]):  # fmt: skip
 			check, message = draft_note(mk)
+			if check == OK and not mk.cutting_order:
+				check, message = WARN, _("Not linked to a Cutting Order.")
 			markers.append(
 				row("Cutting Marker", mk.name, mk.creation, doc_status(mk), party=mk.cutting_party, qty=mk.total_planned_pieces,
 					details=_("{0} · lot {1} · {2} plies x {3} m · fabric {4} m").format(
@@ -637,7 +698,7 @@ class Trace:
 			if not name:
 				continue
 			cr = frappe.db.get_value("Cut Receive", name, ["name", "posting_date", "docstatus", "cutting_party",
-														   "service_order", "bundle_count", "stock_entry"], as_dict=True)  # fmt: skip
+														   "service_order", "bundle_count", "stock_entry", "cutting_order"], as_dict=True)  # fmt: skip
 			if not cr or cint(cr.docstatus) == 2:
 				continue
 			pieces = frappe.get_all("Cut Receive Piece", filters={"parent": name, "garment_order": self.go.name},
@@ -659,6 +720,8 @@ class Trace:
 				and not cr.service_order
 			):
 				check, message = WARN, _("Contractor cutting without a service order.")
+			if check == OK and not cr.cutting_order:
+				check, message = WARN, _("Not linked to a Cutting Order.")
 			docs.append(
 				row("Cut Receive", cr.name, cr.posting_date, doc_status(cr), party=cr.cutting_party, qty=good,
 					details=_("Cut {0} · rejected {1} · {2} bundles").format(qty_str(good + rejected), qty_str(rejected),

@@ -13,6 +13,7 @@
   "cut_over_tolerance_percent",
   "column_break_2",
   "fabric_wastage_alert_percent",
+  "allow_fabric_issue_without_request",
   "section_costing",
   "target_margin_percent",
   "column_break_costing",
@@ -22,6 +23,8 @@
   "column_break_procurement",
   "department_consumption_account",
   "contractor_rate_tolerance_percent",
+  "section_production",
+  "packing_as_process",
   "section_shipment",
   "shipment_tolerance_percent",
   "column_break_shipment",
@@ -90,6 +93,13 @@
    "label": "Fabric Wastage Alert %"
   },
   {
+   "default": "0",
+   "description": "Off: fabric is issued only against an approved Cutting Request (Material Request from a Cutting Order). On: a Fabric Issue may also be made without one.",
+   "fieldname": "allow_fabric_issue_without_request",
+   "fieldtype": "Check",
+   "label": "Allow Fabric Issue without Cutting Request"
+  },
+  {
    "fieldname": "section_costing",
    "fieldtype": "Section Break",
    "label": "Costing"
@@ -146,6 +156,18 @@
    "non_negative": 1
   },
   {
+   "fieldname": "section_production",
+   "fieldtype": "Section Break",
+   "label": "Production Flow"
+  },
+  {
+   "default": "0",
+   "description": "On: packing is a production process. Bundles are issued from Finishing to Packing and received back (Process Issue / Receive or the Scan Station), and a Packing List packs only pieces received from Packing. Off: a Packing List packs pieces received from Finishing.",
+   "fieldname": "packing_as_process",
+   "fieldtype": "Check",
+   "label": "Packing as Process"
+  },
+  {
    "fieldname": "section_shipment",
    "fieldtype": "Section Break",
    "label": "Shipment and Gate"
@@ -185,7 +207,7 @@
  "index_web_pages_for_search": 0,
  "issingle": 1,
  "links": [],
- "modified": "2026-11-16 16:00:00.000000",
+ "modified": "2026-12-08 11:00:00.000000",
  "modified_by": "Administrator",
  "module": "Velocity CTP",
  "name": "Velocity Settings",

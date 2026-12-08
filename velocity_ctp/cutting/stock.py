@@ -138,6 +138,9 @@ def make_fabric_transfer(doc) -> str:
 				"t_warehouse": target,
 				"use_serial_batch_fields": 1,
 				"batch_no": row.batch_no,
+				# Linked to the Cutting Request: ERPNext updates its transferred quantity and % on submit.
+				"material_request": doc.get("material_request") if row.get("material_request_item") else None,
+				"material_request_item": row.get("material_request_item"),
 			},
 		)
 	return _post(entry)

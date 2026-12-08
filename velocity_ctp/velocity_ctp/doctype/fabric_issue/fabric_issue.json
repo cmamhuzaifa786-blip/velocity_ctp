@@ -7,6 +7,8 @@
  "field_order": [
   "issue_type",
   "job_map",
+  "material_request",
+  "cutting_order",
   "cutting_party",
   "column_break_1",
   "posting_date",
@@ -38,6 +40,22 @@
    "label": "Job Map",
    "options": "Job Map",
    "reqd": 1
+  },
+  {
+   "depends_on": "eval:doc.issue_type=='Issue'",
+   "description": "The approved Cutting Request this fabric is issued against (Get from Cutting Request).",
+   "fieldname": "material_request",
+   "fieldtype": "Link",
+   "label": "Cutting Request",
+   "options": "Material Request"
+  },
+  {
+   "fetch_from": "material_request.cutting_order",
+   "fieldname": "cutting_order",
+   "fieldtype": "Link",
+   "label": "Cutting Order",
+   "options": "Cutting Order",
+   "read_only": 1
   },
   {
    "description": "Cutting contractor, if the cutting is outsourced.",
@@ -113,7 +131,7 @@
  "index_web_pages_for_search": 0,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-11-14 12:00:00.000000",
+ "modified": "2026-12-08 11:00:00.000000",
  "modified_by": "Administrator",
  "module": "Velocity CTP",
  "name": "Fabric Issue",

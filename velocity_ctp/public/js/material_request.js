@@ -10,6 +10,14 @@ frappe.ui.form.on("Material Request", {
 			);
 		} else if (frm.doc.docstatus === 0 && frm.doc.workflow_state === "Pending Approval") {
 			frm.set_intro(__("Waiting for approval by a Velocity Requisition Approver."), "yellow");
+		} else if (frm.doc.docstatus === 0 && frm.doc.workflow_state === "Pending Cutting Approval") {
+			frm.set_intro(__("Cutting Request: waiting for approval by a Velocity Cutting Approver."), "yellow");
+		}
+		if (frm.doc.cutting_order && frm.doc.docstatus === 1 && flt(frm.doc.per_ordered) < 100) {
+			frm.set_intro(__("Cutting Request: {0}% of the fabric is issued.", [flt(frm.doc.per_ordered, 1)]), "blue");
+			frm.add_custom_button(__("Fabric Issue"), () =>
+				frappe.new_doc("Fabric Issue", { issue_type: "Issue", job_map: frm.doc.job_map, material_request: frm.doc.name })
+			, __("Create"));
 		}
 	},
 
