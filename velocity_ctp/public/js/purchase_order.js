@@ -1,6 +1,7 @@
 // Velocity CTP additions to the standard Purchase Order form (loaded through doctype_js).
 // - PO Category from the Material Requests the items come from
 // - asks for a reason when an approver rejects the PO
+// - Create > Gate Inward for goods arriving against the PO
 // - hides "Update Items" for users without "Velocity PO Approver L1" (the server also blocks it)
 
 const VT_BUYING = "velocity_ctp.procurement.buying.";
@@ -20,6 +21,19 @@ frappe.ui.form.on("Purchase Order", {
 			frm.set_intro(__("This Purchase Order is waiting for approval ({0}).", [__(frm.doc.workflow_state)]), "yellow");
 		} else if (frm.doc.docstatus === 0 && frm.doc.rejection_reason) {
 			frm.set_intro(__("Rejected: {0}", [frappe.utils.escape_html(frm.doc.rejection_reason)]), "red");
+		}
+		if (
+			frm.doc.docstatus === 1 &&
+			flt(frm.doc.per_received) < 100 &&
+			!["Closed", "On Hold", "Completed"].includes(frm.doc.status) &&
+			frappe.model.can_create("Gate Inward")
+		) {
+			// The client's flow: Gate Inward at the gate, then the Purchase Receipt from it.
+			frm.add_custom_button(
+				__("Gate Inward"),
+				() => frappe.new_doc("Gate Inward", { gate_pass_type: "Purchase", purchase_order: frm.doc.name }),
+				__("Create")
+			);
 		}
 	},
 

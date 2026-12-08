@@ -7,6 +7,7 @@
  "engine": "InnoDB",
  "field_order": [
   "gate_pass_type",
+  "purchase_order",
   "entry_date",
   "entry_time",
   "party_type",
@@ -25,6 +26,7 @@
   "section_items",
   "items",
   "total_qty",
+  "per_received",
   "remarks",
   "amended_from"
  ],
@@ -37,6 +39,17 @@
    "label": "Gate Pass Type",
    "options": "Purchase\nProcess Return\nCustomer Return\nRepair Return\nOther",
    "reqd": 1
+  },
+  {
+   "depends_on": "eval:doc.gate_pass_type=='Purchase'",
+   "mandatory_depends_on": "eval:doc.gate_pass_type=='Purchase'",
+   "description": "Goods delivered against this Purchase Order: the supplier and pending items come from it.",
+   "fieldname": "purchase_order",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Purchase Order",
+   "options": "Purchase Order",
+   "search_index": 1
   },
   {
    "default": "Today",
@@ -57,7 +70,8 @@
    "fieldname": "party_type",
    "fieldtype": "Select",
    "label": "Party Type",
-   "options": "\nCustomer\nSupplier"
+   "options": "\nCustomer\nSupplier",
+   "read_only_depends_on": "eval:doc.gate_pass_type=='Purchase'"
   },
   {
    "fieldname": "party",
@@ -65,7 +79,8 @@
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Party",
-   "options": "party_type"
+   "options": "party_type",
+   "read_only_depends_on": "eval:doc.gate_pass_type=='Purchase'"
   },
   {
    "fieldname": "column_break_1",
@@ -75,14 +90,16 @@
    "fieldname": "reference_doctype",
    "fieldtype": "Link",
    "label": "Reference Type",
-   "options": "DocType"
+   "options": "DocType",
+   "read_only_depends_on": "eval:doc.gate_pass_type=='Purchase'"
   },
   {
    "fieldname": "reference_name",
    "fieldtype": "Dynamic Link",
    "in_standard_filter": 1,
    "label": "Reference",
-   "options": "reference_doctype"
+   "options": "reference_doctype",
+   "read_only_depends_on": "eval:doc.gate_pass_type=='Purchase'"
   },
   {
    "fieldname": "company",
@@ -148,6 +165,15 @@
    "read_only": 1
   },
   {
+   "depends_on": "eval:doc.gate_pass_type=='Purchase'",
+   "fieldname": "per_received",
+   "fieldtype": "Percent",
+   "label": "% Received on Purchase Receipts",
+   "no_copy": 1,
+   "read_only": 1,
+   "in_list_view": 0
+  },
+  {
    "fieldname": "remarks",
    "fieldtype": "Small Text",
    "label": "Remarks"
@@ -165,7 +191,7 @@
  "index_web_pages_for_search": 0,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-11-16 16:00:00.000000",
+ "modified": "2026-12-08 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Velocity CTP",
  "name": "Gate Inward",

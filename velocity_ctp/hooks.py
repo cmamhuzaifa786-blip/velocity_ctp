@@ -58,6 +58,7 @@ web_include_css = ["/assets/velocity_ctp/css/branding.css?v=1"]
 doctype_js = {
 	"Material Request": "public/js/material_request.js",
 	"Purchase Order": "public/js/purchase_order.js",
+	"Purchase Receipt": "public/js/purchase_receipt.js",
 	"Delivery Note": "public/js/delivery_note.js",
 }
 # doctype_list_js = {"doctype" : "public/js/doctype_list.js"}
@@ -158,6 +159,7 @@ after_install = "velocity_ctp.setup.install.after_install"
 
 # Document Events
 BUYING = "velocity_ctp.procurement.buying."
+GATE_PURCHASE = "velocity_ctp.shipping.gate_purchase."
 SHIPPING = "velocity_ctp.shipping."
 
 doc_events = {
@@ -196,9 +198,10 @@ doc_events = {
 	},
 	"Purchase Receipt": {
 		"before_validate": BUYING + "purchase_receipt_before_validate",
-		"validate": BUYING + "purchase_receipt_validate",
+		"validate": [BUYING + "purchase_receipt_validate", GATE_PURCHASE + "validate_receipt"],
 		"before_submit": BUYING + "purchase_receipt_before_submit",
-		"on_submit": BUYING + "purchase_receipt_on_submit",
+		"on_submit": [BUYING + "purchase_receipt_on_submit", GATE_PURCHASE + "update_gate_on_receipt"],
+		"on_cancel": GATE_PURCHASE + "update_gate_on_receipt",
 	},
 }
 
@@ -231,6 +234,7 @@ VELOCITY_CUSTOM_FIELDS = [
 	"Purchase Order Item-garment_order",
 	"Purchase Order Item-job_map",
 	"Purchase Receipt-supplier_challan_no",
+	"Purchase Receipt-gate_inward",
 	"Purchase Receipt Item-garment_order",
 	"Purchase Receipt Item-job_map",
 	"Purchase Receipt Item-supplier_lot_no",
@@ -381,6 +385,9 @@ fixtures = [
 # each overriding function accepts a `data` argument;
 # generated from the base implementation of the doctype dashboard,
 # along with any modifications made in other Frappe apps
+override_doctype_dashboards = {
+	"Purchase Order": "velocity_ctp.shipping.gate_purchase.purchase_order_dashboard",
+}
 # override_doctype_dashboards = {
 # 	"Task": "velocity_ctp.task.get_dashboard_data"
 # }
