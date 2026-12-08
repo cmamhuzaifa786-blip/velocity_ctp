@@ -297,6 +297,7 @@ VELOCITY_WORKFLOWS = [
 	"Velocity Material Request Approval",
 	"Velocity Purchase Order Approval",
 	"Velocity Gate Outward Approval",
+	"Velocity Bank Advice Approval",
 ]
 VELOCITY_WORKFLOW_STATES = [
 	"Draft",
@@ -330,6 +331,7 @@ fixtures = [
 					"Velocity PO Approver L2",
 					"Velocity Gate",
 					"Velocity Gate Approver",
+					"Velocity Accounts Approver",
 				],
 			]
 		],

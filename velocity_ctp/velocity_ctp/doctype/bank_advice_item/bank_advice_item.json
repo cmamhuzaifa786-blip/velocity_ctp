@@ -1,0 +1,93 @@
+{
+ "actions": [],
+ "creation": "2026-12-09 12:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "payment_entry",
+  "payment_status",
+  "supplier",
+  "beneficiary_name",
+  "beneficiary_bank",
+  "beneficiary_account",
+  "amount",
+  "reference_invoices"
+ ],
+ "fields": [
+  {
+   "columns": 2,
+   "fieldname": "payment_entry",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Payment Entry",
+   "options": "Payment Entry",
+   "reqd": 1
+  },
+  {
+   "columns": 1,
+   "fieldname": "payment_status",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Status",
+   "read_only": 1
+  },
+  {
+   "columns": 2,
+   "fieldname": "supplier",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Supplier",
+   "options": "Supplier",
+   "read_only": 1
+  },
+  {
+   "fieldname": "beneficiary_name",
+   "fieldtype": "Data",
+   "label": "Beneficiary",
+   "read_only": 1
+  },
+  {
+   "columns": 2,
+   "fieldname": "beneficiary_bank",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Beneficiary Bank",
+   "read_only": 1
+  },
+  {
+   "columns": 2,
+   "fieldname": "beneficiary_account",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Account / IBAN",
+   "read_only": 1
+  },
+  {
+   "columns": 1,
+   "fieldname": "amount",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Amount",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reference_invoices",
+   "fieldtype": "Small Text",
+   "label": "Reference Invoices",
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-09 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Velocity CTP",
+ "name": "Bank Advice Item",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

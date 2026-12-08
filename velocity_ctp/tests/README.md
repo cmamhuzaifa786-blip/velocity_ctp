@@ -70,6 +70,16 @@ one bill, and cancelling reverses everything. Rolled back:
 bench --site velocity.local execute velocity_ctp.tests.test_import_bill.run
 ```
 
+## Bank Advice
+
+Get Payments finds draft and submitted supplier payments from the bank account, with the beneficiary bank and
+IBAN. The maker cannot approve their own advice, and a payment can be on only one advice. The print is a
+letter with two signatory lines, and cancelling releases the payments. Rolled back:
+
+```bash
+bench --site velocity.local execute velocity_ctp.tests.test_bank_advice.run
+```
+
 ## Screenshot check
 
 `screenshots/run.js` opens the Velocity pages in a headless Chromium and saves full-page screenshots.

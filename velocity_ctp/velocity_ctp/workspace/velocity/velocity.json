@@ -374,7 +374,7 @@
    "hidden": 0,
    "is_query_report": 0,
    "label": "Procurement",
-   "link_count": 13,
+   "link_count": 14,
    "link_type": "DocType",
    "onboard": 0,
    "type": "Card Break"
@@ -435,6 +435,17 @@
    "label": "Import Bill",
    "link_count": 0,
    "link_to": "Import Bill",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link",
+   "dependencies": ""
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Bank Advice",
+   "link_count": 0,
+   "link_to": "Bank Advice",
    "link_type": "DocType",
    "onboard": 0,
    "type": "Link",
