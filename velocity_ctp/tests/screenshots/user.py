@@ -50,6 +50,9 @@ def create() -> dict:
 		"password": password,
 		"garment_order": _latest("Garment Order", {"docstatus": 1}) or _latest("Garment Order", {}),
 		"draft_garment_order": _latest("Garment Order", {"docstatus": 0}),
+		# Order Trace: a finished order shows the whole flow
+		"trace_order": _latest("Garment Order", {"docstatus": 1, "status": "Completed"})
+		or _latest("Garment Order", {"docstatus": 1}),
 		"job_map": _latest("Job Map", {}),
 		"fabric_issue": _latest("Fabric Issue", {"docstatus": 1, "issue_type": "Issue"}),
 		"cutting_marker": _latest("Cutting Marker", {"docstatus": 1}),
@@ -87,6 +90,7 @@ def create() -> dict:
 		"gate_outward": _latest("Gate Outward", {"docstatus": 1, "open_returnable_qty": (">", 0)})
 		or _latest("Gate Outward", {"docstatus": 1}),
 		"gate_inward": _latest("Gate Inward", {"docstatus": 1}),
+		"purchase_gate_inward": _latest("Gate Inward", {"docstatus": 1, "gate_pass_type": "Purchase"}),
 	}
 
 

@@ -458,6 +458,7 @@ override_doctype_dashboards = {
 jinja = {
 	"methods": [
 		"velocity_ctp.setup.branding.velocity_logo_src",
+		"velocity_ctp.api.trace.get_order_trace_data",
 		"velocity_ctp.cutting.bundles.get_bundle_tickets",
 		"velocity_ctp.production.printing.get_challan_lines",
 		"velocity_ctp.production.printing.get_packing_summary",

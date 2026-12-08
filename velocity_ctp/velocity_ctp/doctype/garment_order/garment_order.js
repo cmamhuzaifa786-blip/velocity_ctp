@@ -141,6 +141,11 @@ function add_action_buttons(frm) {
 		}).addClass("btn-primary");
 	}
 
+	frm.add_custom_button(__("Order Trace"), () => {
+		frappe.route_options = { garment_order: frm.doc.name };
+		frappe.set_route("order-trace");
+	}, __("View"));
+
 	const can_hold = HOLD_ROLES.some((role) => frappe.user.has_role(role));
 	if (!can_hold) return;
 

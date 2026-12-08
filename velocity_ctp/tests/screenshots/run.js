@@ -194,6 +194,12 @@ async function main() {
 			{ key: "velocity-home", url: "/desk/velocity-home", ready: ".vt-kpi" },
 			{ key: "order-tracker", url: "/desk/order-tracker", ready: ".vt-tracker, .vt-empty" },
 		];
+		if (info.trace_order) {
+			const order = encodeURIComponent(info.trace_order);
+			pages.push({ key: "order-trace", url: `/desk/order-trace?garment_order=${order}`, ready: ".vt-trace__table", settle: 800 });
+			const params = new URLSearchParams({ doctype: "Garment Order", name: info.trace_order, format: "Order Trace", ...LH });
+			pages.push({ key: "print-order-trace", url: `/printview?${params}`, ready: ".vt-doc", print: true });
+		}
 		if (info.garment_order) {
 			pages.push({
 				key: "garment-order",
@@ -308,6 +314,9 @@ async function main() {
 			pages.push({ key: "contractor-bill-run", url: route("contractor-bill-run", info.contractor_bill_run), ready: '[data-fieldname="items"] .grid-body' });
 			const params = new URLSearchParams({ doctype: "Contractor Bill Run", name: info.contractor_bill_run, format: "Contractor Statement", ...LH });
 			pages.push({ key: "print-contractor-statement", url: `/printview?${params}`, ready: ".vt-doc", print: true });
+		}
+		if (info.purchase_gate_inward) {
+			pages.push({ key: "gate-inward-purchase", url: route("gate-inward", info.purchase_gate_inward), ready: '[data-fieldname="items"] .grid-body' });
 		}
 		if (info.service_order) {
 			pages.push({ key: "service-order", url: route("purchase-order", info.service_order), ready: '[data-fieldname="items"] .grid-body' });
