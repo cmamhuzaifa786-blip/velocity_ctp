@@ -885,6 +885,8 @@ def timeline() -> list[tuple]:
 		(2, "o1_material_plan", o1_material_plan),
 		(1, "grn_pending_inspection", grn_pending_inspection),
 		(0, "sample_gate_pass", sample_gate_pass),
+		(2, "open_sales_orders", open_sales_orders),
+		(1, "o6_material_plan", lambda: material_plan("O6", 1)),
 	]
 	return t
 
@@ -1147,59 +1149,74 @@ def job_map(key: str) -> str:
 	return get("job_maps")[key]
 
 
-def sales_orders() -> dict:
+def sales_order(key: str, day: int | None = None) -> str:
+	"""Sales Order from the Garment Order, dated `day` days ago (or the day after the order came in)."""
 	from velocity_ctp.velocity_ctp.doctype.garment_order.garment_order import make_sales_order
 
-	result = {}
-	for key in ("O8", "O2", "O3", "O4", "O7"):
-		with as_user(MIRZA):
-			name = frappe.db.get_value("Garment Order", order(key), "sales_order") or make_sales_order(
-				order(key)
-			)
-			so = frappe.get_doc("Sales Order", name)
-			if so.docstatus == 0:
-				so.transaction_date = days_ago(46)
-				so.po_no = ORDERS[key]["po"]
-				if so.currency == "USD":
-					so.conversion_rate = 276
-				so.save()
-				so.submit()
-			if ORDERS[key].get("ship_moved"):  # the buyer moved the ship date forward; it has now passed
-				go = frappe.get_doc("Garment Order", order(key))
-				go.ship_date = days_ago(-ORDERS[key]["ship_moved"])
+	go_name = order(key)
+	with as_user(MIRZA):
+		if not frappe.db.get_value("Garment Order", go_name, "sales_order"):
+			go = frappe.get_doc("Garment Order", go_name)
+			if getdate(go.ship_date) < getdate(
+				nowdate()
+			):  # a site seeded earlier: the buyer agreed a new date
+				go.ship_date = days_ahead(ORDERS[key]["ship"])
 				go.save()
-		result[key] = name
-	return result
+		name = frappe.db.get_value("Garment Order", go_name, "sales_order") or make_sales_order(go_name)
+		so = frappe.get_doc("Sales Order", name)
+		if so.docstatus == 0:
+			order_date = frappe.db.get_value("Garment Order", go_name, "order_date")
+			so.transaction_date = days_ago(day) if day is not None else add_days(order_date, 1)
+			so.po_no = ORDERS[key]["po"]
+			if so.currency == "USD":
+				so.conversion_rate = 276
+			so.save()
+			so.submit()
+		if ORDERS[key].get("ship_moved"):  # the buyer moved the ship date forward; it has now passed
+			go = frappe.get_doc("Garment Order", order(key))
+			go.ship_date = days_ago(-ORDERS[key]["ship_moved"])
+			go.save()
+	return name
+
+
+def sales_orders() -> dict:
+	return {key: sales_order(key, 46) for key in ("O8", "O2", "O3", "O4", "O7")}
+
+
+def open_sales_orders() -> dict:
+	"""Every submitted order has its Sales Order: the newer orders get theirs the day after they came in."""
+	return {key: sales_order(key) for key in ("O1", "O5", "O6")}
 
 
 def material_plans() -> dict:
 	"""Material Plans of the orders in production (their stock is already in the stores)."""
-	result = {}
-	for key in ("O8", "O2", "O3", "O7", "O4", "O5"):
-		item, per_pc = STYLE_FABRIC[ORDERS[key]["style"]]
-		with as_user(MIRZA):
-			plan = frappe.get_doc(
-				{
-					"doctype": "Material Plan",
-					"garment_order": order(key),
-					"planning_date": days_ago(46),
-					"fabrics": [
-						{
-							"placement": "Body",
-							"fabric_item": item,
-							"consumption_per_pc": per_pc,
-							"wastage_percent": 3,
-						}
-					],
-					"accessories": [
-						{"accessory_item": i, "basis": "Per Piece", "consumption_per_unit": 1}
-						for i in ("ACC-METAL-BUTTON", "ACC-MAIN-SIZE-LABEL", "ACC-SATIN-CARE-LABEL")
-					],
-				}
-			).insert()
-			plan.submit()
-		result[key] = plan.name
-	return result
+	return {key: material_plan(key, 46) for key in ("O8", "O2", "O3", "O7", "O4", "O5")}
+
+
+def material_plan(key: str, day: int) -> str:
+	item, per_pc = STYLE_FABRIC[ORDERS[key]["style"]]
+	with as_user(MIRZA):
+		plan = frappe.get_doc(
+			{
+				"doctype": "Material Plan",
+				"garment_order": order(key),
+				"planning_date": days_ago(day),
+				"fabrics": [
+					{
+						"placement": "Body",
+						"fabric_item": item,
+						"consumption_per_pc": per_pc,
+						"wastage_percent": 3,
+					}
+				],
+				"accessories": [
+					{"accessory_item": i, "basis": "Per Piece", "consumption_per_unit": 1}
+					for i in ("ACC-METAL-BUTTON", "ACC-MAIN-SIZE-LABEL", "ACC-SATIN-CARE-LABEL")
+				],
+			}
+		).insert()
+		plan.submit()
+	return plan.name
 
 
 def allocations() -> dict:
