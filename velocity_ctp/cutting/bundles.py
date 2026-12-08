@@ -43,13 +43,13 @@ def create_bundles(cut_receive) -> int:
 		)
 	)
 
-	# Group good pieces per order + colour + size (a Cut Receive may list the same line twice).
-	lines: dict[tuple[str, str, str], dict] = {}
+	# Group good pieces per order + colour + size + inseam (a Cut Receive may list the same line twice).
+	lines: dict[tuple[str, str, str, str], dict] = {}
 	for row in cut_receive.pieces:
 		good = cint(row.cut_qty) - cint(row.rejected_qty)
 		if good <= 0:
 			continue
-		key = (row.garment_order, row.colour, row.size)  # order colour
+		key = (row.garment_order, row.colour, row.size, row.get("inseam") or "")  # order colour
 		line = lines.setdefault(
 			key, {"item_code": row.item_code, "cut_colour": row.get("cut_colour") or row.colour, "qty": 0}
 		)
@@ -58,7 +58,7 @@ def create_bundles(cut_receive) -> int:
 	created = 0
 	total_in_bundles = 0
 	now = now_datetime()
-	for (order, colour, size), line in lines.items():
+	for (order, colour, size, inseam), line in lines.items():
 		parts = split_into_bundles(line["qty"], bundle_size)
 		for number, qty in enumerate(parts, start=1):
 			bundle = frappe.get_doc(
@@ -71,6 +71,7 @@ def create_bundles(cut_receive) -> int:
 					"colour": line["cut_colour"],
 					"order_colour": colour,
 					"size": size,
+					"inseam": inseam or None,
 					"item_code": line["item_code"],
 					"qty": qty,
 					"cut_qty": qty,
@@ -171,11 +172,12 @@ def get_bundle_tickets(cut_receive: str, ticket_size: str | None = None) -> dict
 			"style",
 			"colour",
 			"size",
+			"inseam",
 			"qty",
 			"bundle_no_in_lot",
 			"bundles_in_lot",
 		],
-		order_by="garment_order asc, colour asc, size asc, bundle_no_in_lot asc",
+		order_by="garment_order asc, colour asc, size asc, inseam asc, bundle_no_in_lot asc",
 	)
 	style_names = dict(
 		frappe.get_all(

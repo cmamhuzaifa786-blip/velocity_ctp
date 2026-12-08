@@ -9,6 +9,7 @@ from frappe.model.document import Document
 from frappe.utils import cint, flt
 
 from velocity_ctp.cutting import ledger, stock
+from velocity_ctp.velocity_ctp.doctype.style.style import order_inseams, size_label
 
 
 class CuttingMarker(Document):
@@ -75,23 +76,41 @@ class CuttingMarker(Document):
 				"Size Set Item", filters={"parent": size_set, "parenttype": "Size Set"}, pluck="size"
 			)
 		}
+		inseams = {s.lower(): s for s in order_inseams(self.garment_order)}
 		seen = set()
 		for row in self.size_ratio:
 			size = (row.size or "").strip()
+			inseam = (row.inseam or "").strip()
 			if size.lower() not in sizes:
 				frappe.throw(
 					_("Size Ratio row {0}: size {1} is not in Size Set {2}.").format(
 						row.idx, frappe.bold(size), frappe.bold(size_set)
 					)
 				)
-			if size.lower() in seen:
+			if inseams and inseam.lower() not in inseams:
 				frappe.throw(
-					_("Size Ratio row {0}: size {1} is entered more than once.").format(row.idx, size)
+					_("Size Ratio row {0}: select an inseam ({1}).").format(
+						row.idx, ", ".join(inseams.values())
+					)
 				)
-			seen.add(size.lower())
+			if not inseams and inseam:
+				frappe.throw(
+					_("Size Ratio row {0}: this order's style has no inseam; clear the inseam.").format(
+						row.idx
+					)
+				)
+			key = (size.lower(), inseam.lower())
+			if key in seen:
+				frappe.throw(
+					_("Size Ratio row {0}: size {1} is entered more than once.").format(
+						row.idx, size_label(size, inseam)
+					)
+				)
+			seen.add(key)
 			if cint(row.ratio) <= 0:
 				frappe.throw(_("Size Ratio row {0}: ratio must be greater than zero.").format(row.idx))
 			row.size = sizes[size.lower()]
+			row.inseam = inseams.get(inseam.lower()) if inseams else None
 
 	def calculate(self) -> None:
 		if flt(self.marker_length) <= 0:
@@ -154,8 +173,9 @@ def get_order_options(job_map: str | None = None, garment_order: str | None = No
 		if job_map
 		else []
 	)
-	colours, sizes = [], []
+	colours, sizes, inseams = [], [], []
 	if garment_order:
+		inseams = order_inseams(garment_order)
 		colours = sorted(
 			set(
 				frappe.get_all(
@@ -172,4 +192,4 @@ def get_order_options(job_map: str | None = None, garment_order: str | None = No
 			pluck="size",
 			order_by="sequence asc, idx asc",
 		)
-	return {"orders": orders, "colours": colours, "sizes": sizes}
+	return {"orders": orders, "colours": colours, "sizes": sizes, "inseams": inseams}

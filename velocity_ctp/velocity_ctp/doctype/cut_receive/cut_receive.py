@@ -14,6 +14,7 @@ from frappe.utils import cint, flt
 from velocity_ctp.cutting import bundles, ledger, stock
 from velocity_ctp.cutting.settings import get_settings
 from velocity_ctp.setup.install import get_default_company
+from velocity_ctp.velocity_ctp.doctype.style.style import size_label, variant_key
 
 
 class CutReceive(Document):
@@ -233,7 +234,7 @@ class CutReceive(Document):
 		sizes = frappe.get_all(
 			"Cutting Marker Size",
 			filters={"parent": ("in", marker_names or [""]), "parenttype": "Cutting Marker"},
-			fields=["parent", "size", "planned_pieces", "idx"],
+			fields=["parent", "size", "inseam", "planned_pieces", "idx"],
 			order_by="idx asc",
 		)
 		sizes_by_marker = defaultdict(list)
@@ -253,16 +254,21 @@ class CutReceive(Document):
 				"cut_colour": cut_of.get((marker.garment_order, (marker.colour or "").lower()))
 				or marker.colour,
 				"size": s.size,
+				"inseam": s.inseam or None,
 				"qty": cint(s.planned_pieces),
 			}
 			for marker in markers
 			for s in sizes_by_marker[marker.name]
 		]
 		item_codes = self.variant_codes(lines)
-		existing_pieces = {(p.cutting_marker, (p.size or "").lower()): p for p in self.pieces}
+		existing_pieces = {
+			(p.cutting_marker, (p.size or "").lower(), (p.inseam or "").lower()): p for p in self.pieces
+		}
 		pieces = []
 		for line in lines:
-			old = existing_pieces.get((line["cutting_marker"], line["size"].lower()))
+			old = existing_pieces.get(
+				(line["cutting_marker"], line["size"].lower(), (line["inseam"] or "").lower())
+			)
 			pieces.append(
 				{
 					"cutting_marker": line["cutting_marker"],
@@ -270,8 +276,9 @@ class CutReceive(Document):
 					"colour": line["colour"],
 					"cut_colour": line["cut_colour"],
 					"size": line["size"],
+					"inseam": line["inseam"],
 					"item_code": item_codes.get(
-						ledger.piece_key(line["garment_order"], line["colour"], line["size"])
+						ledger.piece_key(line["garment_order"], line["colour"], line["size"], line["inseam"])
 					),
 					"planned_qty": line["qty"],
 					"cut_qty": cint(old.cut_qty) if old else line["qty"],
@@ -315,10 +322,10 @@ class CutReceive(Document):
 		}
 		codes = {}
 		for line in lines:
-			key = ledger.piece_key(line["garment_order"], line["colour"], line["size"])
+			key = ledger.piece_key(line["garment_order"], line["colour"], line["size"], line.get("inseam"))
 			variant_map = maps.get(order_styles.get(line["garment_order"]), {})
 			colour = line.get("cut_colour") or line["colour"]
-			codes[key] = variant_map.get((colour.lower(), line["size"].lower()))
+			codes[key] = variant_map.get(variant_key(colour, line["size"], line.get("inseam")))
 		return codes
 
 	# ------------------------------------------------------------------
@@ -329,7 +336,9 @@ class CutReceive(Document):
 		tolerance = flt(get_settings().cut_over_tolerance_percent)
 		this_cut: dict[tuple, int] = defaultdict(int)
 		for row in self.pieces:
-			label = _("Cut Pieces row {0} ({1} / {2})").format(row.idx, row.colour, row.size)
+			label = _("Cut Pieces row {0} ({1} / {2})").format(
+				row.idx, row.colour, size_label(row.size, row.inseam)
+			)
 			if not row.item_code:
 				frappe.throw(_("{0}: no item variant exists for this colour and size.").format(label))
 			if cint(row.cut_qty) < 0 or cint(row.rejected_qty) < 0:
@@ -337,15 +346,19 @@ class CutReceive(Document):
 			if cint(row.rejected_qty) > cint(row.cut_qty):
 				frappe.throw(_("{0}: rejected quantity cannot be more than the cut quantity.").format(label))
 			row.good_qty = cint(row.cut_qty) - cint(row.rejected_qty)
-			this_cut[ledger.piece_key(row.garment_order, row.colour, row.size)] += cint(row.cut_qty)
+			this_cut[ledger.piece_key(row.garment_order, row.colour, row.size, row.inseam)] += cint(
+				row.cut_qty
+			)
 
 		orders = list({k[0] for k in this_cut})
 		lines = frappe.get_all(
 			"Garment Order Item",
 			filters={"parent": ("in", orders or [""]), "parenttype": "Garment Order"},
-			fields=["parent", "colour", "size", "cutting_qty"],
+			fields=["parent", "colour", "size", "inseam", "cutting_qty"],
 		)
-		cutting_qty = {ledger.piece_key(r.parent, r.colour, r.size): cint(r.cutting_qty) for r in lines}
+		cutting_qty = {
+			ledger.piece_key(r.parent, r.colour, r.size, r.inseam): cint(r.cutting_qty) for r in lines
+		}
 		previous = ledger.cut_quantities(orders, exclude_cut_receive=self.name)
 
 		for key, qty in this_cut.items():
@@ -355,14 +368,16 @@ class CutReceive(Document):
 			if already + qty > allowed:
 				order = key[0]
 				row = next(
-					p for p in self.pieces if ledger.piece_key(p.garment_order, p.colour, p.size) == key
+					p
+					for p in self.pieces
+					if ledger.piece_key(p.garment_order, p.colour, p.size, p.inseam) == key
 				)
 				frappe.throw(
 					_(
 						"{0} / {1} on Garment Order {2}: cutting quantity is {3}, allowed with {4}% tolerance is {5}. "
 						"Already cut {6} + this Cut Receive {7} = {8}, which is {9} over the limit."
 					).format(
-						frappe.bold(row.colour), frappe.bold(row.size), frappe.bold(order), target, tolerance,
+						frappe.bold(row.colour), frappe.bold(size_label(row.size, row.inseam)), frappe.bold(order), target, tolerance,
 						allowed, already, qty, already + qty, already + qty - allowed,
 					),
 					title=_("Over-Cut"),

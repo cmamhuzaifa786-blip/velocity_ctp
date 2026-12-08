@@ -13,11 +13,17 @@ import frappe
 from frappe.utils import cint, flt
 
 FabricKey = tuple[str, str]  # (fabric_item, batch_no)
-PieceKey = tuple[str, str, str]  # (garment_order, colour lower, size lower)
+PieceKey = tuple[str, str, str, str]  # (garment_order, colour lower, size lower, inseam lower or "")
 
 
-def piece_key(garment_order: str, colour: str, size: str) -> PieceKey:
-	return (garment_order, (colour or "").strip().lower(), (size or "").strip().lower())
+def piece_key(garment_order: str, colour: str, size: str, inseam: str | None = None) -> PieceKey:
+	"""One order line: inseam is "" for styles without inseam."""
+	return (
+		garment_order,
+		(colour or "").strip().lower(),
+		(size or "").strip().lower(),
+		(inseam or "").strip().lower(),
+	)
 
 
 def job_fabric(
@@ -72,7 +78,7 @@ def fabric_balance(values: dict[str, float]) -> float:
 def cut_quantities(
 	garment_orders: Iterable[str], exclude_cut_receive: str | None = None
 ) -> dict[PieceKey, dict[str, int]]:
-	"""{(order, colour, size): {"cut", "rejected"}} across submitted Cut Receives."""
+	"""{(order, colour, size, inseam): {"cut", "rejected"}} across submitted Cut Receives."""
 	garment_orders = list(garment_orders)
 	result: dict[PieceKey, dict[str, int]] = defaultdict(lambda: {"cut": 0, "rejected": 0})
 	if not garment_orders:
@@ -83,15 +89,15 @@ def cut_quantities(
 		frappe.qb.from_(crp)
 		.inner_join(cr)
 		.on(cr.name == crp.parent)
-		.select(crp.garment_order, crp.colour, crp.size, crp.cut_qty, crp.rejected_qty)
+		.select(crp.garment_order, crp.colour, crp.size, crp.inseam, crp.cut_qty, crp.rejected_qty)
 		.where(
 			(cr.docstatus == 1) & crp.garment_order.isin(garment_orders) & (crp.parenttype == "Cut Receive")
 		)
 	)
 	if exclude_cut_receive:
 		query = query.where(cr.name != exclude_cut_receive)
-	for order, colour, size, cut, rejected in query.run():
-		values = result[piece_key(order, colour, size)]
+	for order, colour, size, inseam, cut, rejected in query.run():
+		values = result[piece_key(order, colour, size, inseam)]
 		values["cut"] += cint(cut)
 		values["rejected"] += cint(rejected)
 	return result
@@ -100,7 +106,7 @@ def cut_quantities(
 def order_cut_totals(garment_orders: Iterable[str]) -> dict[str, int]:
 	"""{garment_order: total cut qty} across submitted Cut Receives."""
 	totals: dict[str, int] = defaultdict(int)
-	for (order, _colour, _size), values in cut_quantities(garment_orders).items():
+	for (order, *_line), values in cut_quantities(garment_orders).items():
 		totals[order] += values["cut"]
 	return totals
 

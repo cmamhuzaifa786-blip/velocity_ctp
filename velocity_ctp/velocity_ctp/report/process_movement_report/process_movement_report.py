@@ -79,6 +79,7 @@ def data(filters: frappe._dict) -> list[dict]:
 			row.garment_order,
 			row.colour,
 			row.size,
+			row.inseam,
 		]
 		if doctype == "Process Issue":
 			fields += [row.style, row.qty]
@@ -111,7 +112,7 @@ def data(filters: frappe._dict) -> list[dict]:
 				"party": r.party,
 				"garment_order": r.garment_order,
 				"colour": r.colour,
-				"size": r.size,
+				"size": f"{r.size} x {r.inseam}" if r.inseam else r.size,
 				"bundle": r.bundle,
 			}
 			if doctype == "Process Issue":

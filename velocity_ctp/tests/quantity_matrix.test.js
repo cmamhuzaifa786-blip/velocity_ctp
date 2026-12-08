@@ -88,9 +88,9 @@ assert.equal((html.match(/class="vt-qty /g) || []).length, 24, "24 qty inputs (2
 assert.ok(html.includes("Show detail rows"));
 
 // Typing quantities creates rows with excess/cutting.
-m.set_qty(frm, "Dark Indigo", "28", 100);
-m.set_qty(frm, "Dark Indigo", "30", 150);
-m.set_qty(frm, "Black", "32", 75);
+m.set_qty(frm, "Dark Indigo", "28", "", 100);
+m.set_qty(frm, "Dark Indigo", "30", "", 150);
+m.set_qty(frm, "Black", "32", "", 75);
 assert.equal(frm.doc.items.length, 3);
 assert.deepEqual(frm.doc.items.map((r) => [r.excess_qty, r.cutting_qty]), [[5, 105], [8, 158], [4, 79]]);
 assert.equal(frm.doc.total_order_qty, 325);
@@ -98,19 +98,19 @@ assert.equal(frm.doc.total_cutting_qty, 342);
 
 // Rate per colour applies to that colour's rows; a new row in that colour inherits it.
 m.set_rate(frm, "Dark Indigo", 12.5);
-m.set_qty(frm, "Dark Indigo", "40", 10);
+m.set_qty(frm, "Dark Indigo", "40", "", 10);
 const di = frm.doc.items.filter((r) => r.colour === "Dark Indigo");
 assert.ok(di.every((r) => r.rate === 12.5), "rate applied to colour");
 assert.equal(frm.doc.total_amount, (100 + 150 + 10) * 12.5);
 assert.equal(m.colour_rate(frm, "Black").value, "", "black rate unset");
 
 // Updating a qty updates the row in place (no duplicate).
-m.set_qty(frm, "Dark Indigo", "28", 120);
+m.set_qty(frm, "Dark Indigo", "28", "", 120);
 assert.equal(frm.doc.items.filter((r) => r.size === "28").length, 1);
 assert.equal(frm.doc.items.find((r) => r.size === "28").order_qty, 120);
 
 // Zero removes the row and re-indexes.
-m.set_qty(frm, "Black", "32", 0);
+m.set_qty(frm, "Black", "32", "", 0);
 assert.equal(frm.doc.items.length, 3);
 assert.deepEqual(frm.doc.items.map((r) => r.idx), [1, 2, 3]);
 assert.equal(frm.doc.total_order_qty, 280);
@@ -145,4 +145,21 @@ assert.equal((html.match(/<input/g) || []).length, 0, "no inputs when submitted"
 
 // Case-insensitive match between grid and rows.
 assert.equal(m.key("BLACK", "28"), m.key("black", "28"));
+
+// Inseam: rows are colour + inseam, columns sizes; each cell writes its own detail row.
+frm.doc.docstatus = 0;
+frm.doc.items = [];
+frm.vt_layout = Object.assign({}, frm.vt_layout, { sizes: ["30", "32"], inseams: ["30", "32"] });
+m.render(frm);
+assert.equal((html.match(/<tr data-line=/g) || []).length, 4, "2 colours x 2 inseams = 4 rows");
+assert.ok(html.includes("Colour · Inseam / Size"));
+m.set_qty(frm, "Black", "32", "30", 40);
+m.set_qty(frm, "Black", "32", "32", 25);
+assert.equal(frm.doc.items.length, 2);
+assert.deepEqual(frm.doc.items.map((r) => r.inseam), ["30", "32"]);
+assert.equal(frm.doc.total_order_qty, 65);
+m.set_qty(frm, "Black", "32", "30", 0);
+assert.deepEqual(frm.doc.items.map((r) => r.inseam), ["32"]);
+assert.ok(m.in_layout(frm.vt_layout, { colour: "Black", size: "32", inseam: "32" }));
+assert.ok(!m.in_layout(frm.vt_layout, { colour: "Black", size: "32" }), "a row without inseam is flagged");
 console.log("matrix tests passed");

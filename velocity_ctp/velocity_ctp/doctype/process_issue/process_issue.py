@@ -74,6 +74,7 @@ class ProcessIssue(Document):
 					"style": bundle.style,
 					"colour": bundle.colour,
 					"size": bundle.size,
+					"inseam": bundle.inseam,
 					"qty": bundle.qty,
 					"item_code": bundle.item_code,
 					"source_warehouse": bundle.current_warehouse,

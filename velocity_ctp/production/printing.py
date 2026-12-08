@@ -9,17 +9,18 @@ from frappe.utils import cint
 
 
 def get_challan_lines(process_issue: str) -> list[dict]:
-	"""Bundles of a Process Issue grouped by order, colour and size, in size-set order."""
+	"""Bundles of a Process Issue grouped by order, colour, size and inseam, in size-set order."""
 	frappe.has_permission("Process Issue", "print", process_issue, throw=True)
 	doc = frappe.get_doc("Process Issue", process_issue)
 	lines: OrderedDict = OrderedDict()
 	for row in sorted(
-		doc.bundles, key=lambda r: (r.garment_order or "", r.colour or "", _size_rank(r), r.bundle)
+		doc.bundles,
+		key=lambda r: (r.garment_order or "", r.colour or "", _size_rank(r), r.get("inseam") or "", r.bundle),
 	):
-		key = (row.garment_order, row.colour, row.size)
+		key = (row.garment_order, row.colour, row.size, row.get("inseam") or "")
 		line = lines.setdefault(
 			key, {"garment_order": row.garment_order, "style": row.style, "colour": row.colour, "size": row.size,
-			      "bundles": [], "qty": 0}
+			      "inseam": row.get("inseam") or "", "bundles": [], "qty": 0}
 		)  # fmt: skip
 		line["bundles"].append(row.bundle)
 		line["qty"] += cint(row.qty)
@@ -37,7 +38,7 @@ def _size_rank(row) -> int:
 
 
 def get_packing_summary(packing_list: str) -> dict:
-	"""Colour x size matrix of packed pieces for a Packing List."""
+	"""Colour x size matrix of packed pieces for a Packing List (rows colour + inseam when there are inseams)."""
 	frappe.has_permission("Packing List", "print", packing_list, throw=True)
 	doc = frappe.get_doc("Packing List", packing_list)
 	size_set = frappe.db.get_value("Garment Order", doc.garment_order, "size_set")
@@ -46,7 +47,8 @@ def get_packing_summary(packing_list: str) -> dict:
 	sizes = [s for s in sizes if s.lower() in used] or sorted({r.size for r in doc.cartons})
 	matrix: OrderedDict = OrderedDict()
 	for row in doc.cartons:
-		line = matrix.setdefault(row.colour, {s: 0 for s in sizes})
+		label = f"{row.colour} · {row.inseam}" if row.get("inseam") else row.colour
+		line = matrix.setdefault(label, {s: 0 for s in sizes})
 		size = next((s for s in sizes if s.lower() == (row.size or "").lower()), row.size)
 		line[size] = line.get(size, 0) + cint(row.total_pcs)
 	return {

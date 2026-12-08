@@ -538,7 +538,7 @@ def stage_cutting(orders: list[frappe._dict], context: dict) -> dict[str, StageS
 	names = [o.name for o in orders]
 	cut = order_cut_totals(names)
 	by_colour: dict[tuple[str, str], int] = {}
-	for (order, colour, _size), values in cut_quantities(names).items():
+	for (order, colour, *_line), values in cut_quantities(names).items():
 		by_colour[(order, colour)] = by_colour.get((order, colour), 0) + cint(values["cut"])
 	targets: dict[tuple[str, str], list] = {}
 	for order, colour, qty in frappe.db.sql(

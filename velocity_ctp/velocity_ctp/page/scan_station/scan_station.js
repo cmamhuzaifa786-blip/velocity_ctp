@@ -193,7 +193,7 @@ class ScanStation {
 				this.rows.unshift(res.bundle);
 				this.render_rows();
 				const b = res.bundle;
-				this.feedback("ok", __("Added {0}: {1} / {2} · {3} pcs", [b.bundle, b.colour, b.size, b.issued_qty || b.qty]));
+				this.feedback("ok", __("Added {0}: {1} / {2} · {3} pcs", [b.bundle, b.colour, b.inseam ? `${b.size} x ${b.inseam}` : b.size, b.issued_qty || b.qty]));
 				this.beep(true);
 			})
 			.catch(() => {
@@ -239,12 +239,12 @@ class ScanStation {
 				.map((r, i) => {
 					const remove = `<button type="button" class="btn btn-xs btn-default vt-scan__remove" data-i="${i}" aria-label="${__("Remove")}">×</button>`;
 					if (!receive) {
-						return `<tr><td><b>${esc(r.bundle)}</b></td><td>${esc(r.garment_order)}</td><td>${esc(r.colour)} / ${esc(r.size)}</td>
+						return `<tr><td><b>${esc(r.bundle)}</b></td><td>${esc(r.garment_order)}</td><td>${esc(r.colour)} / ${esc(r.size)}${r.inseam ? " x " + esc(r.inseam) : ""}</td>
 							<td class="vt-num">${r.qty}</td><td>${remove}</td></tr>`;
 					}
 					const colours = (r.colours || []).map((c) => `<option ${c === r.to_colour ? "selected" : ""}>${esc(c)}</option>`).join("");
 					return `<tr><td><b>${esc(r.bundle)}</b>${r.repair_pending ? `<div class="vt-muted small">${__("repair return")}</div>` : ""}</td>
-						<td>${esc(r.colour)} / ${esc(r.size)}</td><td class="vt-num">${r.issued_qty}</td>
+						<td>${esc(r.colour)} / ${esc(r.size)}${r.inseam ? " x " + esc(r.inseam) : ""}</td><td class="vt-num">${r.issued_qty}</td>
 						<td class="vt-num"><b>${r.fresh_qty}</b></td>
 						<td><input class="vt-scan__qty" type="number" min="0" data-i="${i}" data-f="rejected_qty" value="${r.rejected_qty}" ${info.allow_rejection ? "" : "disabled"}></td>
 						<td><input class="vt-scan__qty" type="number" min="0" data-i="${i}" data-f="repair_qty" value="${r.repair_qty}"></td>
@@ -289,8 +289,8 @@ class ScanStation {
 		const groups = {};
 		let pieces = 0;
 		this.rows.forEach((r) => {
-			const key = `${r.garment_order}|${r.colour}|${r.size}`;
-			const g = (groups[key] = groups[key] || { order: r.garment_order, colour: r.colour, size: r.size, bundles: 0, pcs: 0 });
+			const key = `${r.garment_order}|${r.colour}|${r.size}|${r.inseam || ""}`;
+			const g = (groups[key] = groups[key] || { order: r.garment_order, colour: r.colour, size: r.inseam ? `${r.size} x ${r.inseam}` : r.size, bundles: 0, pcs: 0 });
 			const pcs = receive ? r.fresh_qty : r.qty;
 			g.bundles += 1;
 			g.pcs += pcs;

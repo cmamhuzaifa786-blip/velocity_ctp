@@ -15,6 +15,7 @@
   "column_break_1",
   "image",
   "size_set",
+  "has_inseam",
   "fabric_composition",
   "wash_type",
   "template_item",
@@ -87,6 +88,13 @@
    "reqd": 1
   },
   {
+   "default": "0",
+   "description": "Bottoms sold by waist and leg length: variants are colour x size x inseam (for example STYLE-KHA-32-30). The Size Set must list the inseams. Cannot change once variants exist.",
+   "fieldname": "has_inseam",
+   "fieldtype": "Check",
+   "label": "Has Inseam"
+  },
+  {
    "fieldname": "fabric_composition",
    "fieldtype": "Data",
    "label": "Fabric Composition"
@@ -132,7 +140,7 @@
  "image_field": "image",
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-14 12:00:00.000000",
+ "modified": "2026-12-08 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Velocity CTP",
  "name": "Style",

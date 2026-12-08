@@ -86,6 +86,7 @@ def scan(
 		"style": bundle.style,
 		"colour": bundle.colour,
 		"size": bundle.size,
+		"inseam": bundle.inseam,
 		"qty": cint(bundle.qty),
 	}
 	if action == "Receive":

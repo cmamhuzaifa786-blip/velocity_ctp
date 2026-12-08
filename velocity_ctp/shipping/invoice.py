@@ -135,6 +135,8 @@ def get_invoice_lines(doc) -> list[dict]:
 			},
 		)
 		size = attrs.get("Size")
+		if size and attrs.get("Inseam"):
+			size = f"{size}x{attrs['Inseam']}"
 		if size and size not in line["sizes"]:
 			line["sizes"].append(size)
 		line["qty"] += flt(row.qty)

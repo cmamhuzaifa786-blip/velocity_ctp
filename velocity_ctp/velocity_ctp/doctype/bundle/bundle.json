@@ -14,6 +14,7 @@
   "colour",
   "order_colour",
   "size",
+  "inseam",
   "item_code",
   "qty",
   "bundle_no_in_lot",
@@ -90,6 +91,14 @@
    "in_list_view": 1,
    "label": "Size",
    "read_only": 1
+  },
+  {
+   "fieldname": "inseam",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Inseam",
+   "read_only": 1,
+   "in_standard_filter": 1
   },
   {
    "fieldname": "item_code",
@@ -211,7 +220,7 @@
  "in_create": 1,
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-11-17 12:00:00.000000",
+ "modified": "2026-12-08 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Velocity CTP",
  "name": "Bundle",

@@ -22,6 +22,15 @@ type, a UOM), runs `setup_masters()` again inside a transaction, checks every va
 bench --site velocity.local execute velocity_ctp.tests.test_setup_masters.run
 ```
 
+## Inseam
+
+Creates a size set with inseams, a style with Has Inseam, its colour x size x inseam variants and a Garment Order
+inside a savepoint, checks the codes (STYLE-KHA-32-30) and the line validation, then rolls back:
+
+```bash
+bench --site velocity.local execute velocity_ctp.tests.test_inseam.run
+```
+
 ## Screenshot check
 
 `screenshots/run.js` opens the Velocity pages in a headless Chromium and saves full-page screenshots.

@@ -10,11 +10,17 @@ from frappe import _
 
 SIZE_ATTRIBUTE = "Size"
 COLOUR_ATTRIBUTE = "Colour"
+INSEAM_ATTRIBUTE = "Inseam"
 
 
 def size_abbreviation(size: str) -> str:
 	"""Sizes use the size itself as the abbreviation (for example 32 or XL)."""
 	return size.strip()
+
+
+def inseam_abbreviation(inseam: str) -> str:
+	"""Inseams use the length itself as the abbreviation (for example 30 in STYLE-KHA-32-30)."""
+	return inseam.strip()
 
 
 def colour_abbreviation(colour: str) -> str:
@@ -77,9 +83,13 @@ def release_default_sizes() -> list[str]:
 
 
 def suffixed_variant_values(templates: Iterable[str] | None = None) -> list[str]:
-	"""Size and Colour values used by variants whose abbreviation is not the Velocity one (for example
+	"""Size, Colour and Inseam values used by variants whose abbreviation is not the Velocity one (for example
 	size S stored as S1). Limited to the variants of the given templates when given."""
-	makers = {SIZE_ATTRIBUTE: size_abbreviation, COLOUR_ATTRIBUTE: colour_abbreviation}
+	makers = {
+		SIZE_ATTRIBUTE: size_abbreviation,
+		COLOUR_ATTRIBUTE: colour_abbreviation,
+		INSEAM_ATTRIBUTE: inseam_abbreviation,
+	}
 	filters = {"attribute": ("in", list(makers)), "attribute_value": ("is", "set"), "parenttype": "Item"}
 	if templates is not None:
 		variants = frappe.get_all(

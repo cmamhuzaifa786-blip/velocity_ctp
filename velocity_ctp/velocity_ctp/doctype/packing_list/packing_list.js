@@ -75,6 +75,7 @@ function load_options(frm) {
 			const grid = frm.fields_dict.cartons.grid;
 			grid.update_docfield_property("colour", "options", frm.vt_layout.colours);
 			grid.update_docfield_property("size", "options", frm.vt_layout.sizes);
+			grid.update_docfield_property("inseam", "options", frm.vt_layout.inseams || []);
 			render_summary(frm);
 		});
 }
@@ -95,10 +96,12 @@ function render_summary(frm) {
 	rows.forEach((r) => {
 		if (!sizes.some((s) => s.toLowerCase() === r.size.toLowerCase())) sizes.push(r.size);
 	});
-	const colours = [...new Set(rows.map((r) => r.colour))];
+	// Rows: colour, or colour · inseam when the style has inseams.
+	const line_of = (r) => (r.inseam ? `${r.colour} · ${r.inseam}` : r.colour);
+	const colours = [...new Set(rows.map(line_of))];
 	const cell = (c, s) =>
 		rows
-			.filter((r) => r.colour === c && r.size.toLowerCase() === s.toLowerCase())
+			.filter((r) => line_of(r) === c && r.size.toLowerCase() === s.toLowerCase())
 			.reduce((t, r) => t + cint(r.total_pcs), 0);
 	const body = colours
 		.map((c) => {
@@ -140,7 +143,7 @@ function pick_from_bundles(frm) {
 				{
 					fieldtype: "HTML",
 					options: `<p class="text-muted">${__("Finished pieces not yet packed:")}</p><ul>${lines
-						.map((l) => `<li>${frappe.utils.escape_html(l.colour)} / ${frappe.utils.escape_html(l.size)}: <b>${l.qty}</b> ${__("pcs")} (${l.bundles} ${__("bundles")})</li>`)
+						.map((l) => `<li>${frappe.utils.escape_html(l.colour)} / ${frappe.utils.escape_html(l.size)}${l.inseam ? " x " + frappe.utils.escape_html(l.inseam) : ""}: <b>${l.qty}</b> ${__("pcs")} (${l.bundles} ${__("bundles")})</li>`)
 						.join("")}</ul>`,
 				},
 				{ fieldname: "pcs_per_carton", fieldtype: "Int", label: __("Pcs / Carton"), default: 12, reqd: 1 },
@@ -156,11 +159,11 @@ function pick_from_bundles(frm) {
 					const full = Math.floor(l.qty / per);
 					const rest = l.qty % per;
 					if (full) {
-						frm.add_child("cartons", { carton_from: carton, carton_to: carton + full - 1, colour: l.colour, size: l.size, pcs_per_carton: per });
+						frm.add_child("cartons", { carton_from: carton, carton_to: carton + full - 1, colour: l.colour, size: l.size, inseam: l.inseam || null, pcs_per_carton: per });
 						carton += full;
 					}
 					if (rest) {
-						frm.add_child("cartons", { carton_from: carton, carton_to: carton, colour: l.colour, size: l.size, pcs_per_carton: rest });
+						frm.add_child("cartons", { carton_from: carton, carton_to: carton, colour: l.colour, size: l.size, inseam: l.inseam || null, pcs_per_carton: rest });
 						carton += 1;
 					}
 				});

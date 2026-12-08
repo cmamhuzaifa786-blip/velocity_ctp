@@ -8,6 +8,7 @@
   "accessory_item",
   "basis",
   "size",
+  "inseam",
   "colour",
   "units",
   "packing",
@@ -42,6 +43,14 @@
    "fieldtype": "Autocomplete",
    "in_list_view": 1,
    "label": "Size"
+  },
+  {
+   "fieldname": "inseam",
+   "columns": 1,
+   "fieldtype": "Autocomplete",
+   "in_list_view": 0,
+   "label": "Inseam",
+   "description": "Optional, for styles with inseam: limits the row to this inseam."
   },
   {
    "columns": 1,
@@ -106,7 +115,7 @@
  "index_web_pages_for_search": 0,
  "istable": 1,
  "links": [],
- "modified": "2026-11-14 12:00:00.000000",
+ "modified": "2026-12-08 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Velocity CTP",
  "name": "Material Plan Accessory",

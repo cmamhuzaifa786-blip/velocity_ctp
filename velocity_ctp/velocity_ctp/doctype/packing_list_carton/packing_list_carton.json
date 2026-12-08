@@ -9,6 +9,7 @@
   "carton_to",
   "colour",
   "size",
+  "inseam",
   "pcs_per_carton",
   "no_of_cartons",
   "total_pcs",
@@ -50,6 +51,13 @@
    "reqd": 1
   },
   {
+   "fieldname": "inseam",
+   "columns": 1,
+   "fieldtype": "Autocomplete",
+   "in_list_view": 1,
+   "label": "Inseam"
+  },
+  {
    "columns": 2,
    "fieldname": "pcs_per_carton",
    "fieldtype": "Int",
@@ -58,7 +66,7 @@
    "reqd": 1
   },
   {
-   "columns": 2,
+   "columns": 1,
    "fieldname": "no_of_cartons",
    "fieldtype": "Int",
    "in_list_view": 1,
@@ -84,7 +92,7 @@
  "index_web_pages_for_search": 0,
  "istable": 1,
  "links": [],
- "modified": "2026-11-14 12:00:00.000000",
+ "modified": "2026-12-08 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Velocity CTP",
  "name": "Packing List Carton",

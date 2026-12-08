@@ -10,6 +10,7 @@ from frappe.utils import cint, flt
 
 from velocity_ctp.production import flow, stock
 from velocity_ctp.setup.install import get_default_company
+from velocity_ctp.velocity_ctp.doctype.style.style import size_label, variant_key
 
 
 class ProcessReceive(Document):
@@ -50,6 +51,7 @@ class ProcessReceive(Document):
 				row.piece_rate = flt(issue.piece_rate)
 				row.service_order, row.service_order_item = issue.service_order, issue.service_order_item
 			row.garment_order, row.colour, row.size = bundle.garment_order, bundle.colour, bundle.size
+			row.inseam = bundle.inseam
 			self.validate_quantities(row)
 			self.validate_colour(row, bundle)
 
@@ -120,12 +122,12 @@ class ProcessReceive(Document):
 			)
 		row.to_colour = ordered[row.to_colour.lower()]
 		style = frappe.get_doc("Style", bundle.style)
-		variant = style.get_variant_map().get((row.to_colour.lower(), (bundle.size or "").lower()))
+		variant = style.get_variant_map().get(variant_key(row.to_colour, bundle.size, bundle.inseam))
 		if not variant:
 			frappe.throw(
 				_(
 					"{0}: no item variant exists for {1} / {2} of Style {3}. Run Create Item Variants on the Style."
-				).format(label, row.to_colour, bundle.size, bundle.style)
+				).format(label, row.to_colour, size_label(bundle.size, bundle.inseam), bundle.style)
 			)
 		row.new_item_code = variant
 

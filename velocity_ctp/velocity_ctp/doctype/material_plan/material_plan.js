@@ -56,6 +56,7 @@ function load_order(frm) {
 			const grid = frm.fields_dict[table].grid;
 			fields.forEach((f) => grid.update_docfield_property(f, "options", f === "size" ? o.sizes : o.colours));
 		}
+		frm.fields_dict.accessories.grid.update_docfield_property("inseam", "options", o.inseams || []);
 		const esc = frappe.utils.escape_html;
 		frm.get_field("quantities_html").$wrapper.html(`<div class="vt-mp__qty">
 			<span>${__("Total")}: <b>${format_number(o.total || 0, null, 0)}</b></span>
@@ -92,9 +93,12 @@ function generate_rows(frm, basis) {
 		primary_action_label: __("Add Rows"),
 		primary_action(v) {
 			const rows = [];
-			if (basis === "Per Size") (o.sizes || []).forEach((s) => rows.push({ size: s }));
+			// Size-wise rows: one per size, and per inseam when the order has inseams.
+			const inseams = (o.inseams || []).length ? o.inseams : [null];
+			const sized = (extra) => (o.sizes || []).forEach((s) => inseams.forEach((i) => rows.push({ ...extra, size: s, inseam: i })));
+			if (basis === "Per Size") sized({});
 			if (basis === "Per Colour") (o.colours || []).forEach((c) => rows.push({ colour: c }));
-			if (basis === "Per Colour & Size") (o.colours || []).forEach((c) => (o.sizes || []).forEach((s) => rows.push({ colour: c, size: s })));
+			if (basis === "Per Colour & Size") (o.colours || []).forEach((c) => sized({ colour: c }));
 			rows.forEach((r) =>
 				frm.add_child("accessories", { accessory_item: v.item, basis, consumption_per_unit: v.consumption, excess_percent: v.excess, ...r })
 			);

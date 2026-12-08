@@ -11,6 +11,7 @@ from frappe.model.document import Document
 from frappe.utils import cint, flt, getdate, nowdate
 
 from velocity_ctp.setup.install import get_default_company
+from velocity_ctp.velocity_ctp.doctype.style.style import size_label, variant_key
 
 HOLD_ROLES = ("System Manager", "Velocity Merchandiser")
 CLOSED_STATUSES = ("Completed", "Cancelled")
@@ -141,10 +142,11 @@ class GarmentOrder(Document):
 		cut = cut_quantities([self.name])
 		if not cut or not before:
 			return
-		old = {piece_key(self.name, r.colour, r.size): cint(r.cutting_qty) for r in before.items}
-		lines = {piece_key(self.name, r.colour, r.size): cint(r.cutting_qty) for r in self.items}
+		old = {piece_key(self.name, r.colour, r.size, r.inseam): cint(r.cutting_qty) for r in before.items}
+		lines = {piece_key(self.name, r.colour, r.size, r.inseam): cint(r.cutting_qty) for r in self.items}
 		for key, values in cut.items():
-			(_order, colour, size), new_qty = key, lines.get(key, 0)
+			(_order, colour, size, inseam), new_qty = key, lines.get(key, 0)
+			size = f"{size} x {inseam}" if inseam else size
 			# Only a reduction counts: a cut within the over-cut tolerance may exceed the line already.
 			if values["cut"] and new_qty < old.get(key, 0) and new_qty < values["cut"]:
 				frappe.throw(
@@ -253,11 +255,13 @@ class GarmentOrder(Document):
 		style = self.get_style_doc()
 		colours = {row.colour.lower(): row.colour for row in style.colours}
 		sizes = {size.lower(): size for size in style.get_sizes()}
+		inseams = {inseam.lower(): inseam for inseam in style.get_inseams()}
 
-		seen: set[tuple[str, str]] = set()
+		seen: set[tuple[str, str, str]] = set()
 		for row in self.items:
 			colour = (row.colour or "").strip()
 			size = (row.size or "").strip()
+			inseam = (row.inseam or "").strip()
 			if colour.lower() not in colours:
 				frappe.throw(
 					_("Row {0}: Colour {1} is not a colour of Style {2}.").format(
@@ -270,13 +274,27 @@ class GarmentOrder(Document):
 						row.idx, frappe.bold(size), frappe.bold(style.size_set)
 					)
 				)
+			if inseams and inseam.lower() not in inseams:
+				frappe.throw(
+					_("Row {0}: Inseam {1} is not in Size Set {2} ({3}).").format(
+						row.idx, frappe.bold(inseam or _("blank")), frappe.bold(style.size_set),
+						", ".join(inseams.values()),
+					)
+				)  # fmt: skip
+			if not inseams and inseam:
+				frappe.throw(
+					_("Row {0}: Style {1} has no inseam; clear the inseam {2}.").format(
+						row.idx, frappe.bold(self.style), frappe.bold(inseam)
+					)
+				)
 			row.colour, row.size = colours[colour.lower()], sizes[size.lower()]
+			row.inseam = inseams.get(inseam.lower()) if inseams else None
 
-			key = (row.colour.lower(), row.size.lower())
+			key = variant_key(row.colour, row.size, row.inseam)
 			if key in seen:
 				frappe.throw(
 					_("Row {0}: Colour {1} and size {2} are entered more than once.").format(
-						row.idx, frappe.bold(row.colour), frappe.bold(row.size)
+						row.idx, frappe.bold(row.colour), frappe.bold(size_label(row.size, row.inseam))
 					)
 				)
 			seen.add(key)
@@ -335,7 +353,7 @@ class GarmentOrder(Document):
 			return
 		from velocity_ctp.cutting.ledger import cut_quantities
 
-		cut = {colour for (_order, colour, _size), v in cut_quantities([self.name]).items() if v["cut"]}
+		cut = {colour for (_order, colour, *_line), v in cut_quantities([self.name]).items() if v["cut"]}
 		locked = sorted(c for c in changed if c in cut)
 		if locked:
 			frappe.throw(
@@ -345,17 +363,17 @@ class GarmentOrder(Document):
 				title=_("Already Cut"),
 			)
 
-	def cut_colour_keys(self) -> list[tuple[str, str]]:
-		"""(cut colour, size) in lower case for every mapped order colour."""
+	def cut_colour_keys(self) -> list[tuple[str, str, str]]:
+		"""(cut colour, size, inseam) in lower case for every mapped order colour."""
 		cut_of = {(r.order_colour or "").lower(): r.cut_colour for r in self.get("colour_map") or []}
 		return [
-			(cut_of[row.colour.lower()].lower(), row.size.lower())
+			variant_key(cut_of[row.colour.lower()], row.size, row.inseam)
 			for row in self.items
 			if row.colour and row.colour.lower() in cut_of
 		]
 
-	def ensure_variants(self, keys: list[tuple[str, str]]):
-		"""Create missing Style variants for the given (colour, size) keys; returns the variant map."""
+	def ensure_variants(self, keys: list[tuple[str, str, str]]):
+		"""Create missing Style variants for the given (colour, size, inseam) keys; returns the variant map."""
 		style = self.get_style_doc()
 		variant_map = style.get_variant_map()
 		if any(key not in variant_map for key in keys):
@@ -376,14 +394,16 @@ class GarmentOrder(Document):
 	def set_item_codes(self) -> None:
 		"""Link every row to the Style variant for its colour and size, creating variants if needed
 		(also for the cut colours of mapped order colours)."""
-		keys = [(row.colour.lower(), row.size.lower()) for row in self.items]
+		keys = [variant_key(row.colour, row.size, row.inseam) for row in self.items]
 		variant_map = self.ensure_variants(keys + self.cut_colour_keys())
 
 		for row, key in zip(self.items, keys, strict=True):
 			row.item_code = variant_map.get(key)
 			if not row.item_code:
 				frappe.throw(
-					_("Row {0}: No item variant found for {1} / {2}.").format(row.idx, row.colour, row.size)
+					_("Row {0}: No item variant found for {1} / {2}.").format(
+						row.idx, row.colour, size_label(row.size, row.inseam)
+					)
 				)
 
 	def calculate_totals(self) -> None:

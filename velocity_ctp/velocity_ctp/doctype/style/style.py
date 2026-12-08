@@ -7,17 +7,54 @@ import frappe
 from erpnext.controllers.item_variant import copy_attributes_to_variant, make_variant_item_code
 from frappe import _
 from frappe.model.document import Document
+from frappe.utils import cint
 
 from velocity_ctp.item_attributes import (
 	COLOUR_ATTRIBUTE,
+	INSEAM_ATTRIBUTE,
 	SIZE_ATTRIBUTE,
 	colour_abbreviation,
 	ensure_attribute_values,
+	inseam_abbreviation,
 	size_abbreviation,
 )
 
 FINISHED_GOODS_GROUP = "Finished Goods"
 STOCK_UOM_PREFERENCE = ("Pcs", "Nos")
+
+VariantKey = tuple[str, str, str]  # (colour lower, size lower, inseam lower or "")
+
+
+def variant_key(colour: str | None, size: str | None, inseam: str | None = None) -> VariantKey:
+	"""Key of a Style variant: inseam is "" for styles without inseam."""
+	return ((colour or "").strip().lower(), (size or "").strip().lower(), (inseam or "").strip().lower())
+
+
+def style_inseams(style: str | None) -> list[str]:
+	"""Inseams of a Style in sequence order ([] when the style has no inseam)."""
+	if not style:
+		return []
+	values = frappe.db.get_value("Style", style, ["has_inseam", "size_set"], as_dict=True)
+	if not values or not cint(values.has_inseam) or not values.size_set:
+		return []
+	return frappe.get_all(
+		"Size Set Inseam",
+		filters={"parent": values.size_set, "parenttype": "Size Set"},
+		pluck="inseam",
+		order_by="sequence asc, idx asc",
+	)
+
+
+def order_inseams(garment_order: str | None) -> list[str]:
+	"""Inseams of a Garment Order's style ([] when the style has no inseam)."""
+	return (
+		style_inseams(frappe.db.get_value("Garment Order", garment_order, "style")) if garment_order else []
+	)
+
+
+def size_label(size: str | None, inseam: str | None = None) -> str:
+	"""Size as shown to users: "32" or, with an inseam, "32 x 30" (waist x leg)."""
+	return f"{size} x {inseam}" if inseam else (size or "")
 
 
 class Style(Document):
@@ -28,6 +65,27 @@ class Style(Document):
 		self.style_no = (self.style_no or "").strip()
 		self.validate_colours()
 		self.validate_active_masters()
+		self.validate_inseam()
+
+	def validate_inseam(self) -> None:
+		if cint(self.has_inseam) and self.size_set and not self.get_inseams():
+			frappe.throw(
+				_(
+					"Size Set {0} has no inseams. Add the inseams to the Size Set or untick Has Inseam."
+				).format(frappe.bold(self.size_set))
+			)
+		before = self.get_doc_before_save()
+		if (
+			before
+			and cint(before.has_inseam) != cint(self.has_inseam)
+			and self.template_item
+			and frappe.db.exists("Item", {"variant_of": self.template_item})
+		):
+			frappe.throw(
+				_("Has Inseam cannot change: template item {0} already has variants.").format(
+					frappe.bold(self.template_item)
+				)
+			)
 
 	def validate_colours(self) -> None:
 		if not self.colours:
@@ -61,12 +119,20 @@ class Style(Document):
 	def get_sizes(self) -> list[str]:
 		return frappe.get_doc("Size Set", self.size_set).get_ordered_sizes()
 
-	def get_required_combinations(self) -> list[tuple[str, str]]:
-		sizes = self.get_sizes()
-		return [(row.colour, size) for row in self.colours for size in sizes]
+	def get_inseams(self) -> list[str]:
+		"""Inseams of the Size Set for a style with Has Inseam; [] otherwise."""
+		if not cint(self.has_inseam) or not self.size_set:
+			return []
+		return frappe.get_doc("Size Set", self.size_set).get_ordered_inseams()
 
-	def get_variant_map(self, template: str | None = None) -> dict[tuple[str, str], str]:
-		"""Map of (colour, size) in lower case to the variant Item code of the template."""
+	def get_required_combinations(self) -> list[tuple[str, str, str]]:
+		sizes = self.get_sizes()
+		inseams = self.get_inseams() or [""]
+		return [(row.colour, size, inseam) for row in self.colours for size in sizes for inseam in inseams]
+
+	def get_variant_map(self, template: str | None = None) -> dict[VariantKey, str]:
+		"""Map of (colour, size, inseam) in lower case to the variant Item code of the template.
+		Inseam is "" for a style without inseam; such a style ignores variants that carry an inseam."""
 		template = template or self.template_item
 		if not template:
 			return {}
@@ -75,34 +141,40 @@ class Style(Document):
 			select va.parent, va.attribute, va.attribute_value
 			from `tabItem Variant Attribute` va
 			inner join `tabItem` i on i.name = va.parent
-			where i.variant_of = %s and va.attribute in (%s, %s)
+			where i.variant_of = %s and va.attribute in (%s, %s, %s)
 			""",
-			(template, COLOUR_ATTRIBUTE, SIZE_ATTRIBUTE),
+			(template, COLOUR_ATTRIBUTE, SIZE_ATTRIBUTE, INSEAM_ATTRIBUTE),
 			as_dict=True,
 		)
 		by_item: dict[str, dict[str, str]] = {}
 		for row in rows:
 			by_item.setdefault(row.parent, {})[row.attribute] = (row.attribute_value or "").lower()
 
+		with_inseam = bool(cint(self.has_inseam))
 		return {
-			(attrs[COLOUR_ATTRIBUTE], attrs[SIZE_ATTRIBUTE]): item
+			(attrs[COLOUR_ATTRIBUTE], attrs[SIZE_ATTRIBUTE], attrs.get(INSEAM_ATTRIBUTE, "")): item
 			for item, attrs in by_item.items()
-			if COLOUR_ATTRIBUTE in attrs and SIZE_ATTRIBUTE in attrs
+			if COLOUR_ATTRIBUTE in attrs
+			and SIZE_ATTRIBUTE in attrs
+			and (INSEAM_ATTRIBUTE in attrs) == with_inseam
 		}
 
-	def get_existing_combinations(self, template: str) -> set[tuple[str, str]]:
-		"""Colour/size pairs (lower case) that already have a variant of the template."""
+	def get_existing_combinations(self, template: str) -> set[VariantKey]:
+		"""Colour/size/inseam keys (lower case) that already have a variant of the template."""
 		return set(self.get_variant_map(template))
 
-	def get_missing_combinations(self) -> list[tuple[str, str]]:
+	def get_missing_combinations(self) -> list[tuple[str, str, str]]:
 		if not self.template_item or not self.size_set:
 			return self.get_required_combinations() if self.size_set else []
 		existing = self.get_existing_combinations(self.template_item)
-		return [
-			(colour, size)
-			for colour, size in self.get_required_combinations()
-			if (colour.lower(), size.lower()) not in existing
-		]
+		return [combo for combo in self.get_required_combinations() if variant_key(*combo) not in existing]
+
+	def template_attributes(self) -> list[str]:
+		"""Attribute order of the template: it gives the variant code STYLE-COLOUR-SIZE[-INSEAM]."""
+		attributes = [COLOUR_ATTRIBUTE, SIZE_ATTRIBUTE]
+		if cint(self.has_inseam):
+			attributes.append(INSEAM_ATTRIBUTE)
+		return attributes
 
 	def get_or_create_template_item(self) -> str:
 		if frappe.db.exists("Item", self.style_no):
@@ -115,7 +187,7 @@ class Style(Document):
 					).format(frappe.bold(self.style_no))
 				)
 			current = {row.attribute for row in item.attributes}
-			missing = [a for a in (COLOUR_ATTRIBUTE, SIZE_ATTRIBUTE) if a not in current]
+			missing = [a for a in self.template_attributes() if a not in current]
 			if missing:
 				for attribute in missing:
 					item.append("attributes", {"attribute": attribute})
@@ -145,14 +217,14 @@ class Style(Document):
 				"variant_based_on": "Item Attribute",
 				"description": self.description or self.style_name or self.style_no,
 				"image": self.image,
-				"attributes": [{"attribute": COLOUR_ATTRIBUTE}, {"attribute": SIZE_ATTRIBUTE}],
+				"attributes": [{"attribute": a} for a in self.template_attributes()],
 			}
 		)
 		item.insert(ignore_permissions=True)
 		return item.name
 
 	def create_item_variants(self) -> dict:
-		"""Create the template Item and every colour x size variant (safe to run again).
+		"""Create the template Item and every colour x size (x inseam) variant (safe to run again).
 
 		Access is governed by write permission on the Style, not by Item permissions: the
 		Items are created on the user's behalf with ignore_permissions=True.
@@ -171,32 +243,37 @@ class Style(Document):
 			COLOUR_ATTRIBUTE, [row.colour for row in self.colours], colour_abbreviation
 		)
 		size_values = ensure_attribute_values(SIZE_ATTRIBUTE, sizes, size_abbreviation)
+		inseams = self.get_inseams()
+		if cint(self.has_inseam) and not inseams:
+			self.validate_inseam()
+		inseam_values = (
+			ensure_attribute_values(INSEAM_ATTRIBUTE, inseams, inseam_abbreviation) if inseams else {}
+		)
 
 		template = self.get_or_create_template_item()
 		template_doc = frappe.get_doc("Item", template)
 		existing = self.get_existing_combinations(template)
 
 		created: list[str] = []
-		for row in self.colours:
-			for size in sizes:
-				key = (row.colour.lower(), size.lower())
-				if key in existing:
-					continue
-				variant = build_variant(
-					template_doc,
-					{
-						COLOUR_ATTRIBUTE: colour_values[row.colour.lower()],
-						SIZE_ATTRIBUTE: size_values[size.lower()],
-					},
-				)
-				variant.insert(ignore_permissions=True)
-				existing.add(key)
-				created.append(variant.name)
+		for colour, size, inseam in self.get_required_combinations():
+			key = variant_key(colour, size, inseam)
+			if key in existing:
+				continue
+			attributes = {
+				COLOUR_ATTRIBUTE: colour_values[colour.lower()],
+				SIZE_ATTRIBUTE: size_values[size.lower()],
+			}
+			if inseam:
+				attributes[INSEAM_ATTRIBUTE] = inseam_values[inseam.lower()]
+			variant = build_variant(template_doc, attributes)
+			variant.insert(ignore_permissions=True)
+			existing.add(key)
+			created.append(variant.name)
 
 		if self.template_item != template:
 			self.db_set("template_item", template)
 
-		total = len(self.colours) * len(sizes)
+		total = len(self.colours) * len(sizes) * max(len(inseams), 1)
 		if created:
 			message = _(
 				"{0} item variant(s) created for template {1}. {2} of {3} variants now exist."
@@ -259,18 +336,20 @@ def build_variant(template: Document, attributes: dict[str, str]) -> Document:
 
 @frappe.whitelist(methods=["POST"])
 def create_item_variants(style: str) -> dict:
-	"""Create the template Item and all colour x size variants for a Style (safe to run again)."""
+	"""Create the template Item and all colour x size (x inseam) variants for a Style (safe to run again)."""
 	doc = frappe.get_doc("Style", style)
 	return doc.create_item_variants()  # checks Style write permission first
 
 
 @frappe.whitelist()
 def get_matrix_layout(style: str) -> dict:
-	"""Colours and sizes (in sequence order) used to draw the quantity matrix for a Style."""
+	"""Colours, sizes and inseams (in sequence order) used to draw the quantity matrix for a Style.
+	With inseams the matrix rows are colour + inseam and the columns are sizes."""
 	doc = frappe.get_doc("Style", style)
 	doc.check_permission("read")
 	return {
 		"colours": [row.colour for row in doc.colours],
 		"sizes": doc.get_sizes() if doc.size_set else [],
+		"inseams": doc.get_inseams(),
 		"customer": doc.customer,
 	}

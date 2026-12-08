@@ -36,7 +36,7 @@ def get_control_tower() -> dict:
 	bundles = frappe.get_all(
 		"Bundle",
 		filters={"status": ("in", LIVE_STATUSES)},
-		fields=["name", "garment_order", "colour", "size", "qty", "packed_qty", "status", "current_process",
+		fields=["name", "garment_order", "colour", "size", "inseam", "qty", "packed_qty", "status", "current_process",
 		        "current_party", "issued_on", "open_issue", "pending_repair_qty"],
 		limit_page_length=0,
 	)  # fmt: skip
@@ -171,7 +171,7 @@ def get_ageing_bundles(process: str, bucket: str, party: str | None = None) -> l
 	filters["current_party"] = party if party else ("is", "not set")
 	rows = frappe.get_all(
 		"Bundle", filters=filters,
-		fields=["name", "garment_order", "style", "colour", "size", "qty", "pending_repair_qty", "issued_on", "open_issue"],
+		fields=["name", "garment_order", "style", "colour", "size", "inseam", "qty", "pending_repair_qty", "issued_on", "open_issue"],
 		order_by="issued_on asc, name asc",
 	)  # fmt: skip
 	for r in rows:

@@ -149,7 +149,7 @@ class ControlTower {
 								<tbody>${rows
 									.map(
 										(b) => `<tr><td><a href="/desk/bundle/${encodeURIComponent(b.name)}">${esc(b.name)}</a></td><td>${esc(b.garment_order)}</td>
-											<td>${esc(b.colour)} / ${esc(b.size)}</td><td class="vt-num">${b.qty}${
+											<td>${esc(b.colour)} / ${esc(b.size)}${b.inseam ? " x " + esc(b.inseam) : ""}</td><td class="vt-num">${b.qty}${
 											b.pending_repair_qty ? ` <span class="vt-muted">(${__("{0} repair", [b.pending_repair_qty])})</span>` : ""
 										}</td>
 											<td>${frappe.datetime.str_to_user(b.issued_on)}</td><td class="vt-num">${b.days}</td>

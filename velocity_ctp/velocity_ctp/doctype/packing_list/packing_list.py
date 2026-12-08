@@ -13,12 +13,13 @@ from frappe.utils import cint, flt
 
 from velocity_ctp.production import flow, stock
 from velocity_ctp.setup.install import get_default_company
+from velocity_ctp.velocity_ctp.doctype.style.style import size_label, variant_key
 
-Key = tuple[str, str]  # (colour lower, size lower)
+Key = tuple[str, str, str]  # (colour lower, size lower, inseam lower or "")
 
 
-def key_of(colour: str, size: str) -> Key:
-	return ((colour or "").strip().lower(), (size or "").strip().lower())
+def key_of(colour: str, size: str, inseam: str | None = None) -> Key:
+	return variant_key(colour, size, inseam)
 
 
 def finished_bundles(garment_order: str) -> list[frappe._dict]:
@@ -27,7 +28,7 @@ def finished_bundles(garment_order: str) -> list[frappe._dict]:
 	bundles = frappe.get_all(
 		"Bundle",
 		filters={"garment_order": garment_order, "current_process": source, "status": "Received"},
-		fields=["name", "colour", "size", "item_code", "qty", "packed_qty", "current_warehouse"],
+		fields=["name", "colour", "size", "inseam", "item_code", "qty", "packed_qty", "current_warehouse"],
 		order_by="name asc",
 	)
 	return [b for b in bundles if cint(b.qty) - cint(b.packed_qty) > 0]
@@ -35,12 +36,13 @@ def finished_bundles(garment_order: str) -> list[frappe._dict]:
 
 @frappe.whitelist()
 def get_available(garment_order: str) -> list[dict]:
-	"""Finished pieces not yet packed, per colour and size (for Pick from Bundles)."""
+	"""Finished pieces not yet packed, per colour, size and inseam (for Pick from Bundles)."""
 	frappe.has_permission("Packing List", "read", throw=True)
 	lines: dict[Key, dict] = {}
 	for b in finished_bundles(garment_order):
 		line = lines.setdefault(
-			key_of(b.colour, b.size), {"colour": b.colour, "size": b.size, "qty": 0, "bundles": 0}
+			key_of(b.colour, b.size, b.inseam),
+			{"colour": b.colour, "size": b.size, "inseam": b.inseam or "", "qty": 0, "bundles": 0},
 		)
 		line["qty"] += cint(b.qty) - cint(b.packed_qty)
 		line["bundles"] += 1
@@ -50,7 +52,10 @@ def get_available(garment_order: str) -> list[dict]:
 		frappe.get_all("Size Set Item", filters={"parent": size_set, "parenttype": "Size Set"}, pluck="size", order_by="sequence asc, idx asc")
 	):  # fmt: skip
 		size_order[s.lower()] = i
-	return sorted(lines.values(), key=lambda line: (line["colour"], size_order.get(line["size"].lower(), 99)))
+	return sorted(
+		lines.values(),
+		key=lambda line: (line["colour"], line["inseam"], size_order.get(line["size"].lower(), 99)),
+	)
 
 
 @frappe.whitelist()
@@ -92,7 +97,7 @@ class PackingList(Document):
 		)
 		missing = sorted(
 			{
-				(r.colour, r.size, r.item_code)
+				(r.colour, size_label(r.size, r.inseam), r.item_code)
 				for r in self.cartons
 				if r.item_code and r.item_code not in on_order
 			}
@@ -120,11 +125,11 @@ class PackingList(Document):
 				frappe.throw(_("{0}: Pcs / Carton must be greater than zero.").format(label))
 			row.no_of_cartons = cint(row.carton_to) - cint(row.carton_from) + 1
 			row.total_pcs = row.no_of_cartons * cint(row.pcs_per_carton)
-			row.item_code = variants.get(key_of(row.colour, row.size))
+			row.item_code = variants.get(key_of(row.colour, row.size, row.inseam))
 			if not row.item_code:
 				frappe.throw(
 					_("{0}: {1} / {2} is not a colour and size of Style {3}.").format(
-						label, row.colour, row.size, style
+						label, row.colour, size_label(row.size, row.inseam), style
 					)
 				)
 			ranges.append((cint(row.carton_from), cint(row.carton_to), _("row {0}").format(row.idx)))
@@ -160,17 +165,19 @@ class PackingList(Document):
 	def packed_by_key(self) -> dict[Key, int]:
 		packed: dict[Key, int] = defaultdict(int)
 		for row in self.cartons:
-			packed[key_of(row.colour, row.size)] += cint(row.total_pcs)
+			packed[key_of(row.colour, row.size, row.inseam)] += cint(row.total_pcs)
 		return packed
 
 	def validate_available(self) -> None:
 		available: dict[Key, int] = defaultdict(int)
 		for b in finished_bundles(self.garment_order):
-			available[key_of(b.colour, b.size)] += cint(b.qty) - cint(b.packed_qty)
+			available[key_of(b.colour, b.size, b.inseam)] += cint(b.qty) - cint(b.packed_qty)
 		for key, qty in self.packed_by_key().items():
 			if qty > available.get(key, 0):
 				colour, size = next(
-					(r.colour, r.size) for r in self.cartons if key_of(r.colour, r.size) == key
+					(r.colour, size_label(r.size, r.inseam))
+					for r in self.cartons
+					if key_of(r.colour, r.size, r.inseam) == key
 				)
 				frappe.throw(
 					_(
@@ -188,7 +195,7 @@ class PackingList(Document):
 		transfers = []
 		self.set("packed_bundles", [])
 		for b in finished_bundles(self.garment_order):
-			key = key_of(b.colour, b.size)
+			key = key_of(b.colour, b.size, b.inseam)
 			take = min(need.get(key, 0), cint(b.qty) - cint(b.packed_qty))
 			if take <= 0:
 				continue
@@ -200,6 +207,7 @@ class PackingList(Document):
 					"bundle": b.name,
 					"colour": b.colour,
 					"size": b.size,
+					"inseam": b.inseam,
 					"qty": take,
 					"item_code": b.item_code,
 					"before_packed_qty": cint(bundle.packed_qty),

@@ -56,6 +56,7 @@ frappe.ui.form.on("Cutting Marker", {
 				frm.vt_orders = o.orders || [];
 				frm.set_df_property("colour", "options", o.colours || []);
 				frm.fields_dict.size_ratio.grid.update_docfield_property("size", "options", o.sizes || []);
+				frm.fields_dict.size_ratio.grid.update_docfield_property("inseam", "options", o.inseams || []);
 			});
 		frappe.call(MK_METHOD + "get_issued_batches", { job_map: frm.doc.job_map }).then((r) => {
 			frm.vt_batches = r.message || [];

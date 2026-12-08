@@ -29,11 +29,12 @@ EXCLUDED_STORES = ("Rejection Store",)
 
 
 def cutting_quantities(garment_order: str) -> dict:
-	"""{"total", "by_colour", "by_size", "by_colour_size", "colours", "sizes"} from the order lines."""
+	"""{"total", "by_colour", "by_size", "by_colour_size", "colours", "sizes", "inseams", "lines"} from the
+	order lines; "lines" keeps (colour, size, inseam, qty) for rows limited to an inseam."""
 	rows = frappe.get_all(
 		"Garment Order Item",
 		filters={"parent": garment_order, "parenttype": "Garment Order"},
-		fields=["colour", "size", "cutting_qty"],
+		fields=["colour", "size", "inseam", "cutting_qty"],
 	)
 	size_set = frappe.db.get_value("Garment Order", garment_order, "size_set")
 	sizes = [s.size for s in frappe.get_cached_doc("Size Set", size_set).sizes] if size_set else []
@@ -44,6 +45,14 @@ def cutting_quantities(garment_order: str) -> dict:
 		"by_colour_size": defaultdict(int),
 	}
 	colours = []
+	data["lines"] = [
+		((r.colour or "").lower(), (r.size or "").lower(), (r.inseam or "").lower(), cint(r.cutting_qty))
+		for r in rows
+	]
+	from velocity_ctp.velocity_ctp.doctype.style.style import order_inseams
+
+	used_inseams = {(r.inseam or "").lower() for r in rows}
+	data["inseams"] = [i for i in order_inseams(garment_order) if i.lower() in used_inseams]
 	for r in rows:
 		qty = cint(r.cutting_qty)
 		data["total"] += qty
@@ -95,6 +104,7 @@ class MaterialPlan(Document):
 		self.cutting_qty_total = qty["total"]
 		colours = {c.lower(): c for c in qty["colours"]}
 		sizes = {s.lower(): s for s in qty["sizes"]}
+		inseams = {s.lower(): s for s in qty["inseams"]}
 
 		for row in self.fabrics or []:
 			if not is_fabric_group(frappe.db.get_value("Item", row.fabric_item, "item_group")):
@@ -120,6 +130,9 @@ class MaterialPlan(Document):
 				frappe.throw(_("{0}: size {1} is not on the order.").format(label, row.size))
 			if row.colour and row.colour.lower() not in colours:
 				frappe.throw(_("{0}: colour {1} is not on the order.").format(label, row.colour))
+			if row.inseam and row.inseam.lower() not in inseams:
+				frappe.throw(_("{0}: inseam {1} is not on the order.").format(label, row.inseam))
+			row.inseam = inseams.get((row.inseam or "").lower()) if row.inseam else None
 			if flt(row.consumption_per_unit) <= 0:
 				frappe.throw(_("{0}: usage must be greater than zero.").format(label))
 			if row.basis == "Per Carton" and cint(row.packing) <= 0:
@@ -140,6 +153,13 @@ class MaterialPlan(Document):
 	@staticmethod
 	def units_for(row, qty: dict) -> int:
 		colour, size = (row.colour or "").lower(), (row.size or "").lower()
+		inseam = (row.get("inseam") or "").lower()
+		if inseam:
+			return sum(
+				q
+				for c, s, i, q in qty["lines"]
+				if i == inseam and (not colour or c == colour) and (not size or s == size)
+			)
 		if colour and size:
 			return qty["by_colour_size"][(colour, size)]
 		if size:
@@ -319,6 +339,7 @@ def get_order_options(garment_order: str) -> dict:
 	return {
 		"colours": qty["colours"],
 		"sizes": qty["sizes"],
+		"inseams": qty["inseams"],
 		"total": qty["total"],
 		"by_size": dict(qty["by_size"]),
 		"by_colour": dict(qty["by_colour"]),

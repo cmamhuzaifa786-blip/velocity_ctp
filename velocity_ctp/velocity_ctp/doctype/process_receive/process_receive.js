@@ -72,6 +72,7 @@ frappe.ui.form.on("Process Receive Bundle", {
 					garment_order: b.garment_order,
 					colour: b.colour,
 					size: b.size,
+					inseam: b.inseam,
 					issued_qty: b.issued_qty,
 					fresh_qty: b.fresh_qty,
 					rejected_qty: 0,

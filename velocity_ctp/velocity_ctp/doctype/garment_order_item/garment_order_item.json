@@ -7,6 +7,7 @@
  "field_order": [
   "colour",
   "size",
+  "inseam",
   "item_code",
   "order_qty",
   "excess_qty",
@@ -32,7 +33,15 @@
    "reqd": 1
   },
   {
-   "columns": 2,
+   "fieldname": "inseam",
+   "columns": 1,
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Inseam",
+   "depends_on": "eval:doc.inseam"
+  },
+  {
+   "columns": 1,
    "fieldname": "item_code",
    "fieldtype": "Link",
    "in_list_view": 1,
@@ -85,7 +94,7 @@
  "index_web_pages_for_search": 0,
  "istable": 1,
  "links": [],
- "modified": "2026-11-14 12:00:00.000000",
+ "modified": "2026-12-08 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Velocity CTP",
  "name": "Garment Order Item",

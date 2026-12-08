@@ -11,7 +11,9 @@
   "column_break_1",
   "is_active",
   "section_sizes",
-  "sizes"
+  "sizes",
+  "section_inseams",
+  "inseams"
  ],
  "fields": [
   {
@@ -56,11 +58,25 @@
    "label": "Sizes",
    "options": "Size Set Item",
    "reqd": 1
+  },
+  {
+   "collapsible": 1,
+   "collapsible_depends_on": "inseams",
+   "fieldname": "section_inseams",
+   "fieldtype": "Section Break",
+   "label": "Inseams"
+  },
+  {
+   "description": "Optional, for bottoms sold by waist and leg length (for example 30, 32, 34). Used only by styles with Has Inseam. Each inseam is added to the Item Attribute \"Inseam\" if it is missing.",
+   "fieldname": "inseams",
+   "fieldtype": "Table",
+   "label": "Inseams",
+   "options": "Size Set Inseam"
   }
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-14 12:00:00.000000",
+ "modified": "2026-12-08 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Velocity CTP",
  "name": "Size Set",

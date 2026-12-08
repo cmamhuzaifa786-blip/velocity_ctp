@@ -212,20 +212,29 @@ function update_ship_date(frm) {
 }
 
 /**
- * Colour x size quantity matrix.
+ * Colour x size quantity matrix; with inseams the rows are colour + inseam and the columns sizes.
  *
  * The child table "items" stays the source of truth. The matrix reads from it and writes
  * back to it: a quantity above zero creates or updates the row, zero or blank removes it.
  */
 const vt_matrix = {
-	key: (colour, size) => `${(colour || "").toLowerCase()}\u0000${(size || "").toLowerCase()}`,
+	key: (colour, size, inseam) =>
+		[colour, size, inseam].map((v) => (v || "").toLowerCase()).join("\u0000"),
+
+	/** Matrix rows: one per colour, or one per colour and inseam. */
+	lines(layout) {
+		const inseams = layout.inseams && layout.inseams.length ? layout.inseams : [""];
+		return layout.colours.flatMap((colour) => inseams.map((inseam) => ({ colour, inseam })));
+	},
 
 	in_layout(layout, row) {
 		const colours = layout.colours.map((c) => c.toLowerCase());
 		const sizes = layout.sizes.map((s) => s.toLowerCase());
+		const inseams = (layout.inseams || []).map((s) => s.toLowerCase());
 		return (
 			colours.includes((row.colour || "").toLowerCase()) &&
-			sizes.includes((row.size || "").toLowerCase())
+			sizes.includes((row.size || "").toLowerCase()) &&
+			(inseams.length ? inseams.includes((row.inseam || "").toLowerCase()) : !row.inseam)
 		);
 	},
 
@@ -257,7 +266,7 @@ const vt_matrix = {
 
 	row_map(frm) {
 		const map = {};
-		(frm.doc.items || []).forEach((row) => (map[this.key(row.colour, row.size)] = row));
+		(frm.doc.items || []).forEach((row) => (map[this.key(row.colour, row.size, row.inseam)] = row));
 		return map;
 	},
 
@@ -291,20 +300,22 @@ const vt_matrix = {
 			return;
 		}
 
+		const has_inseam = !!(layout.inseams && layout.inseams.length);
 		const head = layout.sizes.map((s) => `<th>${esc(s)}</th>`).join("");
-		const body = layout.colours
-			.map((colour) => {
+		const body = this.lines(layout)
+			.map(({ colour, inseam }, line) => {
+				const label = inseam ? `${colour} · ${inseam}` : colour;
 				const cells = layout.sizes
 					.map((size) => {
-						const row = rows[this.key(colour, size)];
+						const row = rows[this.key(colour, size, inseam)];
 						const qty = row ? cint(row[field]) : "";
 						if (!editable) {
 							return `<td><span class="vt-matrix__value">${qty || "–"}</span></td>`;
 						}
 						return `<td><input type="number" min="0" step="1" inputmode="numeric"
 							class="vt-qty ${qty ? "vt-has-value" : ""}"
-							data-colour="${esc(colour)}" data-size="${esc(size)}"
-							value="${qty}" aria-label="${esc(colour)} ${esc(size)}"></td>`;
+							data-colour="${esc(colour)}" data-size="${esc(size)}" data-inseam="${esc(inseam)}"
+							data-line="${line}" value="${qty}" aria-label="${esc(label)} ${esc(size)}"></td>`;
 					})
 					.join("");
 				const rate = this.colour_rate(frm, colour);
@@ -317,8 +328,10 @@ const vt_matrix = {
 					: `<span class="vt-matrix__value">${
 							rate.mixed ? __("Mixed") : format_currency(rate.value || 0, frm.doc.currency)
 					  }</span>`;
-				return `<tr data-colour="${esc(colour)}">
-					<th scope="row" class="vt-matrix__colour" title="${esc(colour)}">${esc(colour)}</th>
+				return `<tr data-line="${line}">
+					<th scope="row" class="vt-matrix__colour" title="${esc(label)}">${esc(colour)}${
+						inseam ? ` <span class="text-muted">· ${esc(inseam)}</span>` : ""
+					}</th>
 					${cells}
 					<td class="vt-matrix__total" data-row-total></td>
 					${cutting ? "" : `<td class="vt-matrix__rate">${rate_cell}</td>`}
@@ -359,7 +372,7 @@ const vt_matrix = {
 				<div class="vt-matrix__scroll">
 					<table>
 						<thead><tr>
-							<th class="vt-matrix__colour">${__("Colour / Size")}</th>
+							<th class="vt-matrix__colour">${has_inseam ? __("Colour · Inseam / Size") : __("Colour / Size")}</th>
 							${head}
 							<th class="vt-matrix__total">${__("Total")}</th>
 							${cutting ? "" : `<th>${__("Rate")}</th>`}
@@ -403,7 +416,7 @@ const vt_matrix = {
 			const qty = Math.max(0, cint(input.value));
 			input.value = qty || "";
 			input.classList.toggle("vt-has-value", qty > 0);
-			this.set_qty(frm, input.dataset.colour, input.dataset.size, qty);
+			this.set_qty(frm, input.dataset.colour, input.dataset.size, input.dataset.inseam, qty);
 		});
 		wrapper.find("input.vt-qty").on("keydown", (e) => {
 			// Enter moves down to the same size in the next colour, like a spreadsheet.
@@ -422,14 +435,15 @@ const vt_matrix = {
 		});
 	},
 
-	set_qty(frm, colour, size, qty) {
-		const row = this.row_map(frm)[this.key(colour, size)];
+	set_qty(frm, colour, size, inseam, qty) {
+		const row = this.row_map(frm)[this.key(colour, size, inseam)];
 		if (qty > 0) {
 			const target =
 				row ||
 				frm.add_child("items", {
 					colour,
 					size,
+					inseam: inseam || null,
 					rate: this.colour_rate(frm, colour).value || frm.vt_default_rate || 0,
 				});
 			target.order_qty = qty;
@@ -488,28 +502,24 @@ const vt_matrix = {
 		if (!layout) return;
 		const rows = this.row_map(frm);
 		const field = this.mode(frm) === "cutting" ? "cutting_qty" : "order_qty";
-		const qty_of = (colour, size) => {
-			const input = wrapper.find(
-				`input.vt-qty[data-colour="${CSS.escape(colour)}"][data-size="${CSS.escape(size)}"]`
-			);
+		const qty_of = (line, colour, size, inseam) => {
+			const input = wrapper.find(`input.vt-qty[data-line="${line}"][data-size="${CSS.escape(size)}"]`);
 			if (input.length) return Math.max(0, cint(input.val()));
-			const row = rows[this.key(colour, size)];
+			const row = rows[this.key(colour, size, inseam)];
 			return row ? cint(row[field]) : 0;
 		};
 
 		const col_totals = {};
 		let grand = 0;
-		layout.colours.forEach((colour) => {
+		this.lines(layout).forEach(({ colour, inseam }, line) => {
 			let row_total = 0;
 			layout.sizes.forEach((size) => {
-				const qty = qty_of(colour, size);
+				const qty = qty_of(line, colour, size, inseam);
 				row_total += qty;
 				col_totals[size] = (col_totals[size] || 0) + qty;
 			});
 			grand += row_total;
-			wrapper
-				.find(`tr[data-colour="${CSS.escape(colour)}"] [data-row-total]`)
-				.text(format_number(row_total, null, 0));
+			wrapper.find(`tr[data-line="${line}"] [data-row-total]`).text(format_number(row_total, null, 0));
 		});
 		layout.sizes.forEach((size) =>
 			wrapper

@@ -7,6 +7,7 @@ import json
 import frappe
 
 from velocity_ctp.production import flow
+from velocity_ctp.velocity_ctp.doctype.style.style import size_label
 
 
 def _filters(filters) -> dict:
@@ -27,7 +28,7 @@ def _search(base_filters: dict, txt: str, start: int, page_len: int) -> list[fra
 		"Bundle",
 		filters=base_filters,
 		or_filters=or_filters,
-		fields=["name", "garment_order", "colour", "size", "qty", "status", "current_process", "current_party",
+		fields=["name", "garment_order", "colour", "size", "inseam", "qty", "status", "current_process", "current_party",
 		        "open_issue", "pending_repair_qty", "job_map", "packed_qty"],
 		order_by="name asc",
 		start=start,
@@ -45,7 +46,7 @@ def issuable_bundles(doctype, txt, searchfield, start, page_len, filters):
 	base = {"current_process": previous, "status": "In Cutting" if previous == flow.CUTTING else "Received"}
 	rows = _search(base, txt, start, page_len)
 	return [
-		(r.name, f"{r.garment_order} · {r.colour} / {r.size} · {r.qty} pcs")
+		(r.name, f"{r.garment_order} · {r.colour} / {size_label(r.size, r.inseam)} · {r.qty} pcs")
 		for r in rows
 		if not flow.issue_block(r, process)
 	]
@@ -65,7 +66,10 @@ def receivable_bundles(doctype, txt, searchfield, start, page_len, filters):
 	}
 	rows = _search(base, txt, start, page_len)
 	return [
-		(r.name, f"{r.garment_order} · {r.colour} / {r.size} · {flow.outstanding_qty(r)} pcs open")
+		(
+			r.name,
+			f"{r.garment_order} · {r.colour} / {size_label(r.size, r.inseam)} · {flow.outstanding_qty(r)} pcs open",
+		)
 		for r in rows
 		if not flow.receive_block(r, process, party)
 	]

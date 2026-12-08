@@ -82,7 +82,7 @@ COST_HEADS = (
 	("Freight Charges", "Freight", "Amount per Piece"),
 )
 
-ITEM_ATTRIBUTES = ("Size", "Colour")
+ITEM_ATTRIBUTES = ("Size", "Colour", "Inseam")
 
 ITEM_GROUPS = ("Fabric", "Accessories & Trims", "Non-Product", "Finished Goods", "Services")
 
