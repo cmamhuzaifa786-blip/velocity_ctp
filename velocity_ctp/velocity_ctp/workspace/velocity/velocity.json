@@ -374,7 +374,7 @@
    "hidden": 0,
    "is_query_report": 0,
    "label": "Procurement",
-   "link_count": 12,
+   "link_count": 13,
    "link_type": "DocType",
    "onboard": 0,
    "type": "Card Break"
@@ -428,6 +428,17 @@
    "link_type": "DocType",
    "onboard": 0,
    "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Import Bill",
+   "link_count": 0,
+   "link_to": "Import Bill",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link",
+   "dependencies": ""
   },
   {
    "hidden": 0,
@@ -642,7 +653,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-12-08 13:00:00.000000",
+ "modified": "2026-12-08 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Velocity CTP",
  "name": "Velocity",

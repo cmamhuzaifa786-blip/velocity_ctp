@@ -25,6 +25,10 @@
   "contractor_rate_tolerance_percent",
   "section_production",
   "packing_as_process",
+  "section_imports",
+  "import_sales_tax_recoverable",
+  "column_break_imports",
+  "import_input_tax_account",
   "section_shipment",
   "shipment_tolerance_percent",
   "column_break_shipment",
@@ -168,6 +172,29 @@
    "label": "Packing as Process"
   },
   {
+   "fieldname": "section_imports",
+   "fieldtype": "Section Break",
+   "label": "Imports"
+  },
+  {
+   "default": "1",
+   "description": "On: sales tax paid at import is recoverable and goes to the input tax account. Off: it is added to the stock value.",
+   "fieldname": "import_sales_tax_recoverable",
+   "fieldtype": "Check",
+   "label": "Import Sales Tax is Recoverable"
+  },
+  {
+   "fieldname": "column_break_imports",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "import_input_tax_account",
+   "fieldtype": "Link",
+   "label": "Input Tax Account (Imports)",
+   "options": "Account",
+   "description": "Set by setup: Input Sales Tax - Imports."
+  },
+  {
    "fieldname": "section_shipment",
    "fieldtype": "Section Break",
    "label": "Shipment and Gate"
@@ -207,7 +234,7 @@
  "index_web_pages_for_search": 0,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-08 11:00:00.000000",
+ "modified": "2026-12-09 09:00:00.000000",
  "modified_by": "Administrator",
  "module": "Velocity CTP",
  "name": "Velocity Settings",

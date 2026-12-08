@@ -165,6 +165,7 @@ def setup_masters(commit: bool = True) -> list[str]:
 	ensure_service_items(company, accrual, log)
 	ensure_stock_entry_types(log)
 	ensure_account(company, "Commission on Sales", "Indirect Expenses", "Expense", log, warnings)
+	ensure_import_setup(company, log, warnings)
 
 	if commit:
 		frappe.db.commit()
@@ -550,6 +551,40 @@ def ensure_service_items(company: str, accrual_account: str | None, log: list[st
 			values["item_defaults"] = [{"company": company, "expense_account": accrual_account}]
 		frappe.get_doc(values).insert(ignore_permissions=True)
 		log.append(f"Item {name}")
+
+
+IMPORT_INPUT_TAX_ACCOUNT_NAME = "Input Sales Tax - Imports"
+IMPORT_SERVICE_ITEM = "Import Charges"
+
+
+def ensure_import_setup(company: str, log: list[str], warnings: list[str]) -> None:
+	"""Import Bill masters: the input tax account (under Tax Assets, else Current Assets) and the
+	non-stock "Import Charges" item used on the service providers' Purchase Invoices."""
+	parent = (
+		"Tax Assets"
+		if frappe.db.exists("Account", {"company": company, "account_name": "Tax Assets", "is_group": 1})
+		else "Current Assets"
+	)
+	account = ensure_account(company, IMPORT_INPUT_TAX_ACCOUNT_NAME, parent, "Asset", log, warnings)
+	if account and not frappe.db.get_single_value("Velocity Settings", "import_input_tax_account"):
+		frappe.db.set_single_value("Velocity Settings", "import_input_tax_account", account)
+		frappe.clear_document_cache("Velocity Settings", "Velocity Settings")
+		log.append(f"Velocity Settings Input Tax Account (Imports): {account}")
+	if not frappe.db.exists("Item", IMPORT_SERVICE_ITEM):
+		frappe.get_doc(
+			{
+				"doctype": "Item",
+				"item_code": IMPORT_SERVICE_ITEM,
+				"item_name": IMPORT_SERVICE_ITEM,
+				"item_group": "Services" if frappe.db.exists("Item Group", "Services") else None,
+				"stock_uom": "Nos" if frappe.db.exists("UOM", "Nos") else "Pcs",
+				"is_stock_item": 0,
+				"include_item_in_manufacturing": 0,
+				"is_purchase_item": 1,
+				"is_sales_item": 0,
+			}
+		).insert(ignore_permissions=True)
+		log.append(f"Item {IMPORT_SERVICE_ITEM}")
 
 
 # (name, purpose): custom Stock Entry Types used by the app

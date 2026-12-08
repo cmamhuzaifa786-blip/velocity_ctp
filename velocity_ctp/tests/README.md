@@ -59,6 +59,17 @@ started, a rejection with comments becomes Re-submit, and a Department Issue rec
 bench --site velocity.local execute velocity_ctp.tests.test_sample_program.run
 ```
 
+## Import Bill
+
+An Import Bill on a foreign supplier's Purchase Receipt books duties with a Journal Entry and service charges
+with Purchase Invoices. Its Landed Cost Voucher adds the capitalised charges to stock value. Recoverable sales
+tax goes to the input tax account, and Expenses Included In Valuation nets to zero. A receipt can be on only
+one bill, and cancelling reverses everything. Rolled back:
+
+```bash
+bench --site velocity.local execute velocity_ctp.tests.test_import_bill.run
+```
+
 ## Screenshot check
 
 `screenshots/run.js` opens the Velocity pages in a headless Chromium and saves full-page screenshots.
