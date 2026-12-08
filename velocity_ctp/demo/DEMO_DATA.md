@@ -57,7 +57,7 @@ Password for every demo user: `Velocity@2026` (e-mail addresses are not delivera
 | Cutting Order and Cutting Request | Cutting Order CO-26-00006 (Partly Cut) and its request MAT-MR-2026-00008; Cutting Order CO-26-00003 (Cut) |
 | Packing as a process | Process Issue PI-26-00015 and Process Receive PR-26-00011 (Packing), then the Packing Lists |
 | Sample Programs | SMP-26-00001, SMP-26-00002, SMP-26-00003 (O6 fit approved, O6 size set overdue, O1 PP sent); Sample Status report |
-| Import Bill (LC, GD, landed cost) | Import Bill IMB-26-00003: Landed Cost Voucher MAT-LCV-2026-00001, duties Journal Entry ACC-JV-2026-00001 |
+| Import Bill (LC, GD, landed cost) | Import Bill IMB-26-00005: Landed Cost Voucher MAT-LCV-2026-00003, duties and bank charges Journal Entry ACC-JV-2026-00004 |
 | Bank Advice (pending approval) | Bank Advice BA-26-00001: approve as Tariq Mehmood (not Sana Javed, who made it) |
 | Move Stock | Velocity workspace: Move Stock (Stock Entry, Material Transfer) |
 

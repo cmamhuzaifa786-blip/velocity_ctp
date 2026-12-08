@@ -46,6 +46,7 @@ from velocity_ctp.demo.seed import (
 	TRIMS,
 	as_user,
 	company,
+	company_bank,
 	days_ahead,
 	gate_outward,
 	wh,
@@ -72,6 +73,7 @@ IMPORT_CHARGES = [
 	("Freight", 9500, FORWARDER, "SFF-26-3417"),
 	("Insurance", 900, FORWARDER, "SFF-26-3417"),
 	("Clearing & Forwarding", 6000, CLEARING_AGENT, "ARC-1240"),
+	("Bank Charges", 1450, None, None),  # debited by our bank, credited to the company bank account
 ]
 ACCESSORIES = [
 	# item, basis, consumption per piece, process it is issued to
@@ -792,6 +794,8 @@ def import_bill(s: Step) -> None:
 		)
 
 	before = stock_value()
+	bank_account = company_bank()
+	bank_gl = frappe.db.get_value("Bank Account", bank_account, "account")
 	with as_user(ACCOUNTS):
 		receipts = get_receipts(FABRIC_SUPPLIER, company())
 		bill = frappe.get_doc(
@@ -804,6 +808,7 @@ def import_bill(s: Step) -> None:
 				"gd_date": nowdate(),
 				"bl_awb_no": "COSU 6301190457",
 				"port": "Karachi (KICT)",
+				"bank_account": bank_account,
 				"purchase_receipts": [
 					{"purchase_receipt": r["purchase_receipt"]}
 					for r in receipts
@@ -821,6 +826,14 @@ def import_bill(s: Step) -> None:
 	metres = flt(frappe.db.get_value("Purchase Receipt", pr, "total_qty"))
 	rate = flt(after / metres, 2) if metres else 0
 	pis = sorted({r.voucher_no for r in bill.charges if r.book_as == "Purchase Invoice"})
+	bank_charges = sum(a for c, a, _p, _b in IMPORT_CHARGES if c == "Bank Charges")
+	bank_credit = flt(
+		frappe.db.sql(
+			"""select sum(credit) - sum(debit) from `tabGL Entry`
+			where voucher_type='Journal Entry' and voucher_no=%s and account=%s and is_cancelled=0""",
+			(bill.journal_entry, bank_gl),
+		)[0][0]
+	)
 	s.record(
 		"Import Bill (landed cost of the fabric)",
 		"Import Bill",
@@ -829,16 +842,22 @@ def import_bill(s: Step) -> None:
 		[
 			f"Purchase Receipt {pr} of {FABRIC_SUPPLIER} (foreign supplier) from Get Purchase Receipts",
 			"LC, GD, B/L and the charges from the clearing agent and forwarder",
+			f"Bank charges with Bank Account {bank_account} (the company's bank)",
 		],
 		[
-			eq("Landed cost to stock (duties and services, not sales tax)", bill.total_landed_cost, landed),
+			eq(
+				"Landed cost to stock (duties, services and bank charges, not sales tax)",
+				bill.total_landed_cost,
+				landed,
+			),
 			eq("Recoverable sales tax to the input tax account", bill.total_input_tax, 35100),
 			eq("Receipt stock value raised by the landed cost", flt(after - before, 2), landed),
 			(
 				f"Landed Cost Voucher {bill.landed_cost_voucher} submitted (distributed by value)",
 				bool(bill.landed_cost_voucher),
 			),
-			(f"Duties Journal Entry {bill.journal_entry}", bool(bill.journal_entry)),
+			(f"Duties and bank charges Journal Entry {bill.journal_entry}", bool(bill.journal_entry)),
+			eq(f"Bank charges credited to {bank_gl}", bank_credit, bank_charges),
 			eq("Purchase Invoices (forwarder, clearing agent)", len(pis), 2),
 			(f"Fabric value per metre {rate:g} (PO rate {FABRIC[4]} plus landed cost)", rate > FABRIC[4]),
 		],

@@ -33,13 +33,14 @@
   },
   {
    "columns": 2,
-   "description": "Who is paid: the clearing agent or customs account for duties, the service provider for the others.",
+   "description": "Who is paid: the clearing agent or customs account for duties, the service provider for the others. Not used for bank charges (the bank account on the Import Bill).",
    "fieldname": "party",
    "fieldtype": "Link",
    "in_list_view": 1,
    "label": "Pay To",
    "options": "Supplier",
-   "reqd": 1
+   "mandatory_depends_on": "eval:doc.charge_type!=\"Bank Charges\"",
+   "read_only_depends_on": "eval:doc.charge_type==\"Bank Charges\""
   },
   {
    "columns": 2,
@@ -47,7 +48,8 @@
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Book As",
-   "options": "\nJournal Entry\nPurchase Invoice"
+   "options": "\nJournal Entry\nPurchase Invoice",
+   "read_only_depends_on": "eval:doc.charge_type==\"Bank Charges\""
   },
   {
    "fieldname": "bill_no",
@@ -74,7 +76,7 @@
  "index_web_pages_for_search": 0,
  "istable": 1,
  "links": [],
- "modified": "2026-12-09 09:00:00.000000",
+ "modified": "2026-12-09 18:10:00.000000",
  "modified_by": "Administrator",
  "module": "Velocity CTP",
  "name": "Import Bill Charge",

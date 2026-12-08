@@ -14,10 +14,12 @@
   "gd_date",
   "bl_awb_no",
   "port",
+  "bank_account",
   "section_receipts",
   "purchase_receipts",
   "section_charges",
   "charges",
+  "section_totals",
   "total_charges",
   "column_break_2",
   "total_landed_cost",
@@ -89,6 +91,13 @@
    "label": "Port"
   },
   {
+   "description": "Company bank account the bank charges are debited from (needed when there are bank charges).",
+   "fieldname": "bank_account",
+   "fieldtype": "Link",
+   "label": "Bank Account (Bank Charges)",
+   "options": "Bank Account"
+  },
+  {
    "fieldname": "section_receipts",
    "fieldtype": "Section Break",
    "label": "Purchase Receipts"
@@ -106,12 +115,16 @@
    "label": "Charges"
   },
   {
-   "description": "Duties and sales tax are booked with a Journal Entry (the GD is the customs assessment); service providers (freight, insurance, clearing, port, bank) with a Purchase Invoice. Change Book As on a row if needed.",
+   "description": "Duties and sales tax are booked with a Journal Entry (the GD is the customs assessment); bank charges with the same Journal Entry against the bank account above; service providers (freight, insurance, clearing, port) with a Purchase Invoice.",
    "fieldname": "charges",
    "fieldtype": "Table",
    "label": "Charges",
    "options": "Import Bill Charge",
    "reqd": 1
+  },
+  {
+   "fieldname": "section_totals",
+   "fieldtype": "Section Break"
   },
   {
    "fieldname": "total_charges",
@@ -184,7 +197,7 @@
  "index_web_pages_for_search": 0,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-12-09 09:00:00.000000",
+ "modified": "2026-12-09 18:05:00.000000",
  "modified_by": "Administrator",
  "module": "Velocity CTP",
  "name": "Import Bill",

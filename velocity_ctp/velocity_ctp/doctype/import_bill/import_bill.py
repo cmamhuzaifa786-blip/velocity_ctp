@@ -5,11 +5,13 @@
 
 On submit it books, with standard ERPNext documents:
 
-- one Purchase Invoice per service provider (freight, insurance, clearing, port, bank). The charge goes to
-  the company's "Expenses Included In Valuation" account;
+- one Purchase Invoice per service provider (freight, insurance, clearing, port). The charge goes to the
+  company's "Expenses Included In Valuation" account;
 - one Journal Entry for the duties on the Goods Declaration (customs duty, additional customs duty, sales
-  tax). Capitalised duties go to "Expenses Included In Valuation" and recoverable sales tax goes to the
-  input tax account. The credit goes to the party who is paid (the clearing agent or customs account);
+  tax) and the bank charges. Capitalised duties and bank charges go to "Expenses Included In Valuation" and
+  recoverable sales tax goes to the input tax account. Duties are credited to the party who is paid (the
+  clearing agent or customs account); bank charges are credited to the company bank account selected on the
+  Import Bill, which the bank debits directly;
 - one Landed Cost Voucher on the Purchase Receipts, distributed by value. It moves the capitalised total
   from "Expenses Included In Valuation" into stock, so that account nets to zero.
 
@@ -24,6 +26,7 @@ from frappe.model.document import Document
 from frappe.utils import flt
 
 DUTY_CHARGES = ("Customs Duty", "Additional Customs Duty", "Sales Tax")
+BANK_CHARGES = "Bank Charges"
 SALES_TAX = "Sales Tax"
 SERVICE_ITEM = "Import Charges"
 LINKED_DOCTYPES = ("Purchase Invoice", "Journal Entry", "Landed Cost Voucher")
@@ -34,6 +37,7 @@ class ImportBill(Document):
 		self.validate_supplier()
 		self.validate_receipts()
 		self.validate_charges()
+		self.validate_bank_account()
 
 	def before_cancel(self):
 		self.ignore_linked_doctypes = LINKED_DOCTYPES
@@ -134,6 +138,11 @@ class ImportBill(Document):
 				frappe.throw(
 					_("Row {0}: enter an amount above zero for {1}.").format(row.idx, row.charge_type)
 				)
+			if row.charge_type == BANK_CHARGES:
+				# The bank debits our account directly: Journal Entry against the company bank account.
+				row.book_as, row.party, row.bill_no = "Journal Entry", None, None
+			elif not row.party:
+				frappe.throw(_("Row {0}: select who is paid for {1}.").format(row.idx, row.charge_type))
 			if not row.book_as:
 				row.book_as = "Journal Entry" if row.charge_type in DUTY_CHARGES else "Purchase Invoice"
 			row.to_stock = 0 if (row.charge_type == SALES_TAX and recoverable) else 1
@@ -145,6 +154,23 @@ class ImportBill(Document):
 		if not self.total_landed_cost:
 			frappe.throw(_("Add at least one charge that goes to stock value."))
 		self.validate_invoice_parties()
+
+	def validate_bank_account(self):
+		"""Bank charges need the company bank account the bank debits."""
+		if not any(r.charge_type == BANK_CHARGES for r in self.charges):
+			return
+		if not self.bank_account:
+			frappe.throw(
+				_("Select the company Bank Account that the bank charges are debited from."),
+				title=_("Bank Account Needed"),
+			)
+		account = frappe.db.get_value(
+			"Bank Account", self.bank_account, ["is_company_account", "company", "account"], as_dict=True
+		)
+		if not account or not account.is_company_account or account.company != self.company:
+			frappe.throw(_("{0} is not a bank account of {1}.").format(self.bank_account, self.company))
+		if not account.account:
+			frappe.throw(_("Bank Account {0} has no ledger account.").format(self.bank_account))
 
 	def validate_invoice_parties(self):
 		"""Charges booked as a Purchase Invoice have no Purchase Order. When Buying Settings require one, the
@@ -187,9 +213,13 @@ class ImportBill(Document):
 			input_tax = frappe.db.get_single_value("Velocity Settings", "import_input_tax_account")
 			if not input_tax:
 				frappe.throw(_("Set the Input Tax Account (Imports) in Velocity Settings."))
+		bank = None
+		if self.bank_account and any(r.charge_type == BANK_CHARGES for r in self.charges):
+			bank = frappe.db.get_value("Bank Account", self.bank_account, "account")
 		return frappe._dict(
 			valuation=valuation,
 			input_tax=input_tax,
+			bank=bank,
 			cost_center=frappe.get_cached_value("Company", self.company, "cost_center"),
 		)
 
@@ -259,7 +289,7 @@ class ImportBill(Document):
 				"posting_date": self.posting_date,
 				"cheque_no": self.gd_no or self.name,
 				"cheque_date": self.gd_date or self.posting_date,
-				"user_remark": _("Import duties for {0}").format(self.name),
+				"user_remark": _("Import duties and bank charges for {0}").format(self.name),
 			}
 		)
 		for row in rows:
@@ -272,12 +302,18 @@ class ImportBill(Document):
 					"user_remark": self.description(row),
 				},
 			)
-			je.append(
-				"accounts",
-				{
+			if row.charge_type == BANK_CHARGES:
+				credit = {"account": accounts.bank}
+			else:
+				credit = {
 					"account": get_party_account("Supplier", row.party, self.company),
 					"party_type": "Supplier",
 					"party": row.party,
+				}
+			je.append(
+				"accounts",
+				{
+					**credit,
 					"credit_in_account_currency": flt(row.amount),
 					"cost_center": accounts.cost_center,
 					"user_remark": self.description(row),

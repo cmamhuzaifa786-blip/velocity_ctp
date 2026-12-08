@@ -1,7 +1,8 @@
 """Import Bill, rolled back afterwards.
 
 Creates a foreign supplier and a Purchase Receipt for fabric, then an Import Bill with duties (Journal
-Entry) and service charges (Purchase Invoices). Checks the Landed Cost Voucher adds the capitalised charges
+Entry), bank charges (Journal Entry, credited to the company bank account) and service charges (Purchase
+Invoices). Checks the Landed Cost Voucher adds the capitalised charges
 to stock, recoverable sales tax goes to the input tax account, "Expenses Included In Valuation" nets to
 zero, a receipt cannot be on two bills, a local supplier is refused, and cancelling reverses everything.
 
@@ -29,6 +30,37 @@ def _supplier(name: str, country: str) -> str:
 			}
 		).insert(ignore_permissions=True)
 	return name
+
+
+def _company_bank(company: str) -> tuple[str, str]:
+	"""A company Bank Account and its ledger (rolled back with the test)."""
+	group = frappe.db.get_value(
+		"Account", {"company": company, "account_name": "Bank Accounts", "is_group": 1}, "name"
+	)
+	gl = frappe.get_doc(
+		{
+			"doctype": "Account",
+			"account_name": "Test Import Bank",
+			"parent_account": group,
+			"company": company,
+			"account_type": "Bank",
+			"is_group": 0,
+		}
+	).insert(ignore_permissions=True)
+	if not frappe.db.exists("Bank", "Test Import Bank"):
+		frappe.get_doc({"doctype": "Bank", "bank_name": "Test Import Bank"}).insert(ignore_permissions=True)
+	account = frappe.get_doc(
+		{
+			"doctype": "Bank Account",
+			"account_name": "Test Import Current",
+			"bank": "Test Import Bank",
+			"account": gl.name,
+			"company": company,
+			"is_company_account": 1,
+			"bank_account_no": "0101-0009988",
+		}
+	).insert(ignore_permissions=True)
+	return account.name, gl.name
 
 
 def _gl_balance(voucher_type: str, voucher_no: str, account: str) -> float:
@@ -67,6 +99,7 @@ def _checks() -> list[tuple[str, bool, str]]:
 		limit=1,
 	)[0]
 	store = frappe.db.get_value("Warehouse", {"warehouse_name": "Fabric Store", "company": company}, "name")
+	bank_account, bank_gl = _company_bank(company)
 
 	# Receipt without a PO (rolled back with the test).
 	frappe.db.set_single_value("Buying Settings", "po_required", "No")
@@ -102,7 +135,24 @@ def _checks() -> list[tuple[str, bool, str]]:
 		("Freight", 20000, shipper),
 		("Insurance", 5000, shipper),
 		("Clearing & Forwarding", 8000, local),
+		("Bank Charges", 1500, None),
 	]
+	no_bank = frappe.get_doc(
+		{
+			"doctype": "Import Bill",
+			"company": company,
+			"supplier": foreign,
+			"posting_date": nowdate(),
+			"purchase_receipts": [{"purchase_receipt": pr.name}],
+			"charges": [{"charge_type": "Bank Charges", "amount": 100}],
+		}
+	)
+	try:
+		no_bank.insert()
+		check("Bank charges need a bank account", False)
+	except frappe.ValidationError as e:
+		check("Bank charges need a bank account", "Bank Account" in str(e), e)
+
 	bill = frappe.get_doc(
 		{
 			"doctype": "Import Bill",
@@ -114,6 +164,7 @@ def _checks() -> list[tuple[str, bool, str]]:
 			"gd_date": nowdate(),
 			"bl_awb_no": "BL-TEST-1",
 			"port": "Karachi",
+			"bank_account": bank_account,
 			"purchase_receipts": [{"purchase_receipt": pr.name}],
 			"charges": [{"charge_type": c, "amount": a, "party": p} for c, a, p in charges],
 		}
@@ -128,9 +179,15 @@ def _checks() -> list[tuple[str, bool, str]]:
 		{r.book_as for r in bill.charges if r.charge_type in ("Freight", "Clearing & Forwarding")}
 		== {"Purchase Invoice"},
 	)
+	bank_row = next(r for r in bill.charges if r.charge_type == "Bank Charges")
 	check(
-		"Landed cost excludes recoverable sales tax",
-		flt(bill.total_landed_cost) == 93000,
+		"Bank charges booked by Journal Entry with no party",
+		bank_row.book_as == "Journal Entry" and not bank_row.party and bank_row.to_stock,
+		(bank_row.book_as, bank_row.party, bank_row.to_stock),
+	)
+	check(
+		"Landed cost includes bank charges, excludes recoverable sales tax",
+		flt(bill.total_landed_cost) == 94500,
 		bill.total_landed_cost,
 	)
 	check("Input tax total", flt(bill.total_input_tax) == 90000, bill.total_input_tax)
@@ -146,7 +203,12 @@ def _checks() -> list[tuple[str, bool, str]]:
 	)
 
 	after = _stock_value(pr.name) + _stock_value(bill.landed_cost_voucher)
-	check("Stock value rises by the landed cost", abs(after - before - 93000) < 1, after - before)
+	check("Stock value rises by the landed cost", abs(after - before - 94500) < 1, after - before)
+	check(
+		"Bank charges credited to the company bank account",
+		abs(_gl_balance("Journal Entry", bill.journal_entry, bank_gl) + 1500) < 1,
+		_gl_balance("Journal Entry", bill.journal_entry, bank_gl),
+	)
 
 	valuation = frappe.db.get_value(
 		"Account",

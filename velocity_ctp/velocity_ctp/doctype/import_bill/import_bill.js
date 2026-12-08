@@ -5,6 +5,9 @@ const VT_IMPORT_DUTIES = ["Customs Duty", "Additional Customs Duty", "Sales Tax"
 
 frappe.ui.form.on("Import Bill", {
 	setup(frm) {
+		frm.set_query("bank_account", () => ({
+			filters: { is_company_account: 1, company: frm.doc.company, disabled: 0 },
+		}));
 		frm.set_query("purchase_receipt", "purchase_receipts", () => ({
 			filters: {
 				supplier: frm.doc.supplier,
@@ -23,7 +26,12 @@ frappe.ui.form.on("Import Bill", {
 			if (frm.doc.landed_cost_voucher) {
 				frm.add_custom_button(
 					__("Landed Cost Voucher"),
-					() => frappe.set_route("Form", "Landed Cost Voucher", frm.doc.landed_cost_voucher),
+					() =>
+						frappe.set_route(
+							"Form",
+							"Landed Cost Voucher",
+							frm.doc.landed_cost_voucher,
+						),
 					__("View"),
 				);
 			}
@@ -55,8 +63,14 @@ frappe.ui.form.on("Import Bill", {
 frappe.ui.form.on("Import Bill Charge", {
 	charge_type(frm, cdt, cdn) {
 		const row = locals[cdt][cdn];
-		const book_as = VT_IMPORT_DUTIES.includes(row.charge_type) ? "Journal Entry" : "Purchase Invoice";
+		// Bank charges: Journal Entry against the company bank account on the Import Bill.
+		const bank = row.charge_type === "Bank Charges";
+		const book_as =
+			bank || VT_IMPORT_DUTIES.includes(row.charge_type)
+				? "Journal Entry"
+				: "Purchase Invoice";
 		frappe.model.set_value(cdt, cdn, "book_as", book_as);
+		if (bank) frappe.model.set_value(cdt, cdn, "party", null);
 	},
 	amount(frm) {
 		set_totals(frm);
@@ -76,15 +90,24 @@ function get_receipts(frm) {
 		method: "velocity_ctp.velocity_ctp.doctype.import_bill.import_bill.get_receipts",
 		args: { supplier: frm.doc.supplier, company: frm.doc.company },
 		callback(r) {
-			const have = new Set((frm.doc.purchase_receipts || []).map((row) => row.purchase_receipt));
+			const have = new Set(
+				(frm.doc.purchase_receipts || []).map((row) => row.purchase_receipt),
+			);
 			const rows = (r.message || []).filter((row) => !have.has(row.purchase_receipt));
 			if (!rows.length) {
-				frappe.msgprint(__("No other Purchase Receipts from this supplier are waiting for an Import Bill."));
+				frappe.msgprint(
+					__(
+						"No other Purchase Receipts from this supplier are waiting for an Import Bill.",
+					),
+				);
 				return;
 			}
 			rows.forEach((row) => frm.add_child("purchase_receipts", row));
 			frm.refresh_field("purchase_receipts");
-			frappe.show_alert({ message: __("{0} Purchase Receipts added", [rows.length]), indicator: "green" });
+			frappe.show_alert({
+				message: __("{0} Purchase Receipts added", [rows.length]),
+				indicator: "green",
+			});
 		},
 	});
 }

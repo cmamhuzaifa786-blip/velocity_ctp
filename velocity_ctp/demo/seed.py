@@ -1975,7 +1975,7 @@ IMPORT_CHARGES = [
 	("Insurance", 3800, FORWARDER, "SFF-26-3301"),
 	("Clearing & Forwarding", 18500, CLEARING_AGENT, "ARC-1182"),
 	("Port Charges", 9600, CLEARING_AGENT, "ARC-1182"),
-	("Bank Charges", 6200, CLEARING_AGENT, "ARC-1182"),
+	("Bank Charges", 6200, None, None),  # LC and retirement charges, debited by our bank
 ]
 
 
@@ -2006,6 +2006,7 @@ def import_fabric_receive() -> str:
 def import_bill() -> dict:
 	for party in (CLEARING_AGENT, FORWARDER):  # service providers bill without a Purchase Order
 		frappe.db.set_value("Supplier", party, "allow_purchase_invoice_creation_without_purchase_order", 1)
+	bank = company_bank()  # bank charges are credited to it
 	with as_user(ACCOUNTS):
 		bill = frappe.get_doc(
 			{
@@ -2017,6 +2018,7 @@ def import_bill() -> dict:
 				"gd_date": days_ago(16),
 				"bl_awb_no": "COSU 6301184420",
 				"port": "Karachi (KICT)",
+				"bank_account": bank,
 				"purchase_receipts": [{"purchase_receipt": get("import_fabric_receive")}],
 				"charges": [
 					{"charge_type": c, "amount": a, "party": p, "bill_no": b} for c, a, p, b in IMPORT_CHARGES
@@ -2101,11 +2103,8 @@ def iban(bank: str, account: str) -> str:
 	return f"PK{98 - digits % 97:02d}{bban}"
 
 
-def bank_advice() -> dict:
-	"""Company bank account, supplier bank accounts, two draft supplier payments and a Bank Advice that waits
-	for the accounts approver."""
-	from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
-
+def company_bank() -> str:
+	"""The company's Meezan current account (Bank Account and its ledger); created once."""
 	for bank in ("Meezan Bank", "Habib Bank Limited"):
 		if not frappe.db.exists("Bank", bank):
 			frappe.get_doc({"doctype": "Bank", "bank_name": bank}).insert()
@@ -2145,6 +2144,16 @@ def bank_advice() -> dict:
 			.insert()
 			.name
 		)
+	return ours
+
+
+def bank_advice() -> dict:
+	"""Company bank account, supplier bank accounts, two draft supplier payments and a Bank Advice that waits
+	for the accounts approver."""
+	from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
+
+	ours = company_bank()
+	gl = frappe.db.get_value("Bank Account", ours, "account")
 	for supplier, bank, code, number in (
 		("Combine Textile", "Habib Bank Limited", "HABB", "0011227900481203"),
 		(KAFIL, "Meezan Bank", "MEZN", "0101000287341190"),
@@ -2288,7 +2297,7 @@ def write_data_map() -> str:
 		f"| Cutting Order and Cutting Request | Cutting Order {(get('o5_cut_today') or {}).get('cutting_order')} (Partly Cut) and its request {(get('o5_cut_today') or {}).get('cutting_request')}; Cutting Order {(get('o2_cut') or {}).get('cutting_order')} (Cut) |",
 		f"| Packing as a process | Process Issue {get('o2_pack_issue')} and Process Receive {get('o2_pack_receive')} (Packing), then the Packing Lists |",
 		f"| Sample Programs | {', '.join((get('sample_programs') or {}).values())} (O6 fit approved, O6 size set overdue, O1 PP sent); Sample Status report |",
-		f"| Import Bill (LC, GD, landed cost) | Import Bill {(get('import_bill') or {}).get('import_bill')}: Landed Cost Voucher {(get('import_bill') or {}).get('landed_cost_voucher')}, duties Journal Entry {(get('import_bill') or {}).get('journal_entry')} |",
+		f"| Import Bill (LC, GD, landed cost) | Import Bill {(get('import_bill') or {}).get('import_bill')}: Landed Cost Voucher {(get('import_bill') or {}).get('landed_cost_voucher')}, duties and bank charges Journal Entry {(get('import_bill') or {}).get('journal_entry')} |",
 		f"| Bank Advice (pending approval) | Bank Advice {(get('bank_advice') or {}).get('bank_advice')}: approve as Tariq Mehmood (not Sana Javed, who made it) |",
 		"| Move Stock | Velocity workspace: Move Stock (Stock Entry, Material Transfer) |",
 		"",
