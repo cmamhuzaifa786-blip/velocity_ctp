@@ -20,13 +20,14 @@ const OUT = process.env.OUT_DIR || path.join(HERE, "output");
 // A site served without its own host name (for example BASE_URL=http://127.0.0.1:8000) is picked by this header.
 const SITE_HEADERS = new URL(BASE).hostname === SITE ? {} : { "X-Frappe-Site-Name": SITE };
 const LIBS = path.join(HERE, ".browser-libs", "usr", "lib", "x86_64-linux-gnu");
-const WIDTHS = [1920, 1366, 820];
+// WIDTHS=1366 and THEMES=light limit a run (for example the end-to-end screens: E2E=1, see demo/e2e.py).
+const WIDTHS = (process.env.WIDTHS || "1920,1366,820").split(",").map(Number);
 // ONLY=key1,key2 limits the run to pages whose key contains one of the given parts (for example ONLY=purchase,po-).
 // Prints are shown with this letter head (LETTER_HEAD= for none).
 const LETTER_HEAD = process.env.LETTER_HEAD ?? "Velocity Textiles";
 const LH = LETTER_HEAD ? { letterhead: LETTER_HEAD } : { ...LH };
 const ONLY = (process.env.ONLY || "").split(",").map((k) => k.trim()).filter(Boolean);
-const THEMES = ["light", "dark"];
+const THEMES = (process.env.THEMES || "light,dark").split(",");
 
 // ---------------------------------------------------------------- bench helpers
 

@@ -7,6 +7,7 @@ Run through bench by tests/screenshots/run.js:
 
 from __future__ import annotations
 
+import os
 import secrets
 
 import frappe
@@ -45,7 +46,7 @@ def create() -> dict:
 	password = f"Vt-{secrets.token_urlsafe(18)}-9a"
 	update_password(EMAIL, password)
 	frappe.db.commit()
-	return {
+	info = {
 		"email": EMAIL,
 		"password": password,
 		"garment_order": _latest("Garment Order", {"docstatus": 1}) or _latest("Garment Order", {}),
@@ -92,6 +93,52 @@ def create() -> dict:
 		"gate_inward": _latest("Gate Inward", {"docstatus": 1}),
 		"purchase_gate_inward": _latest("Gate Inward", {"docstatus": 1, "gate_pass_type": "Purchase"}),
 	}
+	if os.environ.get("E2E"):
+		info.update(_e2e_records())
+	return info
+
+
+def _e2e_records() -> dict:
+	"""E2E=1: the documents of the end-to-end test order (velocity_ctp.demo.e2e) instead of the latest ones."""
+	from velocity_ctp.demo.e2e import get
+
+	def d(key: str) -> dict:
+		return (get(key) or {}).get("docs") or {}
+
+	pos = d("purchase_orders").get("purchase_orders") or {}
+	fabric_po = next((n for n, v in pos.items() if v["category"] == "Fabric"), None)
+	cut_receive = d("cutting").get("cut_receive")
+	values = {
+		"garment_order": d("garment_order").get("garment_order"),
+		"trace_order": d("garment_order").get("garment_order"),
+		"cost_sheet": d("cost_sheet").get("cost_sheet"),
+		"sales_order": d("sales_order").get("sales_order"),
+		"job_map": d("job_map").get("job_map"),
+		"material_plan": d("material_plan").get("material_plan"),
+		"material_request": (d("material_plan").get("material_requests") or [None])[0],
+		"purchase_order": fabric_po,
+		"purchase_gate_inward": d("receive_fabric").get("gate_inward"),
+		"gate_inward": d("shortfall_po").get("gate_inward"),
+		"purchase_receipt": d("receive_fabric").get("purchase_receipt"),
+		"quality_inspection": (d("shortfall_po").get("inspections") or [None])[0],
+		"purchase_invoice": (d("purchase_invoices") or {}).get(d("receive_fabric").get("purchase_receipt")),
+		"service_order": d("service_orders").get("Stitching"),
+		"accessory_allocation": d("accessory_allocation").get("accessory_allocation"),
+		"accessory_issue": (d("accessory_issues").get("accessory_issues") or [None])[0],
+		"fabric_issue": (d("cutting").get("fabric_issues") or [None])[0],
+		"cutting_marker": (d("cutting").get("markers") or [None])[0],
+		"cut_receive": cut_receive,
+		"bundle": _latest("Bundle", {"cut_receive": cut_receive}) if cut_receive else None,
+		"process_issue": d("stitching").get("issue"),
+		"process_receive": d("stitching").get("receive"),
+		"packing_list": d("packing").get("packing_list"),
+		"delivery_note": d("shipment").get("delivery_note"),
+		"gate_outward": d("shipment").get("gate_outward"),
+		"sales_invoice": d("shipment").get("sales_invoice"),
+		"contractor_bill_run": (d("contractor_bills").get("Stitching") or {}).get("bill_run"),
+	}
+	not_in_flow = {"draft_garment_order": None, "pending_purchase_order": None, "department_issue": None}
+	return {**not_in_flow, **{k: v for k, v in values.items() if v}}
 
 
 def delete() -> dict:
