@@ -41,6 +41,15 @@ request. Rolled back afterwards:
 bench --site velocity.local execute velocity_ctp.tests.test_cutting_order.run
 ```
 
+## Packing as Process
+
+Turns the Velocity Settings flag on inside a savepoint: Packing becomes issuable, a bundle received from Finishing
+goes to Packing (Packing WIP) and back, and only then can a Packing List pack it. Rolled back afterwards:
+
+```bash
+bench --site velocity.local execute velocity_ctp.tests.test_packing_process.run
+```
+
 ## Screenshot check
 
 `screenshots/run.js` opens the Velocity pages in a headless Chromium and saves full-page screenshots.

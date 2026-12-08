@@ -98,6 +98,7 @@ WAREHOUSES = (
 	"Stitching WIP",
 	"Washing WIP",
 	"Finishing WIP",
+	"Packing WIP",
 	"Finished Goods Store",
 	"Rejection Store",
 )
@@ -105,7 +106,7 @@ WAREHOUSES = (
 # Process WIP warehouses carry their stock on the "Work In Progress" account; stores stay on
 # the company's default inventory account (Stock In Hand).
 WIP_ACCOUNT_NAME = "Work In Progress"
-WIP_WAREHOUSES = ("Cutting WIP", "Stitching WIP", "Washing WIP", "Finishing WIP")
+WIP_WAREHOUSES = ("Cutting WIP", "Stitching WIP", "Washing WIP", "Finishing WIP", "Packing WIP")
 
 # (process_name, sequence, wip warehouse, requires_barcode, allow_rejection, allow_colour_change)
 PROCESSES = (
@@ -113,7 +114,7 @@ PROCESSES = (
 	("Stitching", 2, "Stitching WIP", 1, 1, 0),
 	("Washing", 3, "Washing WIP", 1, 1, 1),
 	("Finishing", 4, "Finishing WIP", 1, 1, 0),
-	("Packing", 5, "Finished Goods Store", 1, 0, 0),
+	("Packing", 5, "Packing WIP", 1, 0, 0),
 )
 
 WASH_TYPES = ("Rinse Wash", "Enzyme Wash", "Stone Wash", "Softener Wash")

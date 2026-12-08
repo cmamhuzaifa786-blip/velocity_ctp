@@ -161,7 +161,7 @@ class ProcessReceive(Document):
 				)
 
 	def on_submit(self) -> None:
-		wip = frappe.db.get_value("Process", self.production_process, "wip_warehouse")
+		wip = flow.process_wip(self.production_process, self.company)
 		rejection = stock.get_rejection_store(self.company) if self.total_rejected else None
 		transfers, changes = [], []
 		for row in self.bundles:

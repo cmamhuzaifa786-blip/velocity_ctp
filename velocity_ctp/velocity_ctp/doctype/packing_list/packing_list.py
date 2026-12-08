@@ -23,15 +23,26 @@ def key_of(colour: str, size: str, inseam: str | None = None) -> Key:
 
 
 def finished_bundles(garment_order: str) -> list[frappe._dict]:
-	"""Bundles of the order fully received from the stage before packing, with unpacked pieces."""
+	"""Bundles of the order fully received from the stage before packing, with unpacked pieces.
+
+	With Packing as Process that stage is Packing; bundles already partly packed from Finishing before the
+	switch are still packed from there (they cannot be issued to Packing)."""
 	source = flow.packing_source_process()
+	sources = [source]
+	if source == flow.PACKING:
+		sources.append(flow.previous_process(flow.PACKING))
 	bundles = frappe.get_all(
 		"Bundle",
-		filters={"garment_order": garment_order, "current_process": source, "status": "Received"},
-		fields=["name", "colour", "size", "inseam", "item_code", "qty", "packed_qty", "current_warehouse"],
+		filters={"garment_order": garment_order, "current_process": ("in", sources), "status": "Received"},
+		fields=["name", "colour", "size", "inseam", "item_code", "qty", "packed_qty", "current_warehouse",
+		        "current_process"],
 		order_by="name asc",
-	)
-	return [b for b in bundles if cint(b.qty) - cint(b.packed_qty) > 0]
+	)  # fmt: skip
+	return [
+		b
+		for b in bundles
+		if cint(b.qty) - cint(b.packed_qty) > 0 and (b.current_process == source or cint(b.packed_qty))
+	]
 
 
 @frappe.whitelist()

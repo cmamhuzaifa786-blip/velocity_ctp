@@ -42,7 +42,7 @@ def get_control_tower() -> dict:
 	)  # fmt: skip
 
 	by_process: dict[str, dict] = {p.name: {"process": p.name, "process_type": p.process_type, "bundles": 0, "pieces": 0,
-	                                        "issued": 0, "received": 0, "repair": 0} for p in processes if p.name != flow.PACKING}  # fmt: skip
+	                                        "issued": 0, "received": 0, "repair": 0} for p in processes if p.name != flow.PACKING or flow.packing_as_process()}  # fmt: skip
 	by_party: dict[str, dict] = {}
 	ageing: dict[tuple[str, str], dict] = {}
 	for b in bundles:
@@ -266,13 +266,32 @@ def stage_packing_progress(orders: list, context: dict) -> dict:
 	if data is None:
 		data = context["production"] = order_progress([o.name for o in orders])
 	result = {}
+	as_process = flow.packing_as_process()
 	for o in orders:
 		packed, good = cint(data["packed"].get(o.name)), cint(data["good"].get(o.name))
+		hint = ""
+		if as_process:
+			values = data["process"].get(o.name, {}).get(flow.PACKING, {"issued": 0, "received": 0})
+			hint = _("Packing process: {0} issued, {1} received · packed {2}").format(
+				values["issued"], values["received"], packed
+			)
+			if not packed and values["issued"]:
+				target = values["issued"] + data["upstream"].get(o.name, {}).get(flow.PACKING, 0)
+				result[o.name] = {
+					"state": "active",
+					"detail": _("In packing {0}/{1}").format(values["received"], target),
+					"hint": hint,
+				}
+				continue
 		if not packed:
-			result[o.name] = {"state": "pending", "detail": _("Not started")}
+			result[o.name] = {"state": "pending", "detail": _("Not started"), "hint": hint}
 		elif good and packed >= good:
-			result[o.name] = {"state": "done", "detail": _("{0} pcs · 100%").format(packed)}
+			result[o.name] = {"state": "done", "detail": _("{0} pcs · 100%").format(packed), "hint": hint}
 		else:
 			pct = round(packed / good * 100) if good else 0
-			result[o.name] = {"state": "active", "detail": _("{0}/{1} · {2}%").format(packed, good, pct)}
+			result[o.name] = {
+				"state": "active",
+				"detail": _("{0}/{1} · {2}%").format(packed, good, pct),
+				"hint": hint,
+			}
 	return result

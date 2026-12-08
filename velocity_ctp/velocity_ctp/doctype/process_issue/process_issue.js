@@ -8,7 +8,7 @@ frappe.ui.form.on("Process Issue", {
 			filters: { supplier: frm.doc.party },
 		}));
 		frm.set_query("production_process", () => ({
-			filters: { is_active: 1, name: ["not in", ["Cutting", "Packing"]] },
+			query: "velocity_ctp.production.queries.process_query",
 		}));
 		frm.set_query("bundle", "bundles", () => ({
 			query: "velocity_ctp.production.queries.issuable_bundles",

@@ -10,7 +10,7 @@ frappe.query_reports["Process Movement Report"] = {
 			label: __("Process"),
 			fieldtype: "Link",
 			options: "Process",
-			get_query: () => ({ filters: { name: ["not in", ["Cutting", "Packing"]] } }),
+			get_query: () => ({ filters: { name: ["!=", "Cutting"] } }),
 		},
 		{ fieldname: "party", label: __("Party"), fieldtype: "Link", options: "Supplier" },
 		{ fieldname: "garment_order", label: __("Garment Order"), fieldtype: "Link", options: "Garment Order" },

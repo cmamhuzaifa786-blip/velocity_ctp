@@ -2,7 +2,9 @@
 
 Stages follow the Process master's sequence (active processes only):
 Cutting -> Stitching -> Washing -> Finishing -> Packing. Process Issue / Receive cover the
-processes between Cutting and Packing; packing is done by the Packing List.
+processes between Cutting and Packing; packing is done by the Packing List. With Velocity Settings
+"Packing as Process", Packing is a process too: bundles are issued from Finishing to Packing and
+received back (into Packing WIP), and the Packing List packs only pieces received from Packing.
 
 Repair pieces: a receive may leave pieces "for repair" at the process. They stay physically
 where they were (contractor warehouse or process WIP, kept on the bundle as repair_warehouse)
@@ -17,6 +19,7 @@ from frappe.utils import cint, getdate, now_datetime
 
 CUTTING = "Cutting"
 PACKING = "Packing"
+PACKING_WIP = "Packing WIP"
 SNAPSHOT_FIELDS = {
 	"before_process": "current_process",
 	"before_warehouse": "current_warehouse",
@@ -56,14 +59,43 @@ def previous_process(process: str) -> str | None:
 	return names[index - 1] if index else None
 
 
+def packing_as_process() -> bool:
+	"""Velocity Settings: Packing is issued and received like the other processes."""
+	from velocity_ctp.cutting.settings import get_settings
+
+	return bool(cint(get_settings().packing_as_process))
+
+
+def excluded_processes() -> tuple[str, ...]:
+	"""Processes not handled by Process Issue / Receive."""
+	return (CUTTING,) if packing_as_process() else (CUTTING, PACKING)
+
+
 def issuable_processes() -> list[frappe._dict]:
-	"""Processes that use Process Issue / Receive (everything between Cutting and Packing)."""
-	return [p for p in active_processes() if p.name not in (CUTTING, PACKING)]
+	"""Processes that use Process Issue / Receive (between Cutting and Packing, and Packing itself
+	when packing is a process)."""
+	excluded = excluded_processes()
+	return [p for p in active_processes() if p.name not in excluded]
 
 
 def packing_source_process() -> str | None:
-	"""The active process just before Packing (normally Finishing)."""
+	"""The stage a Packing List packs from: Packing when packing is a process, else the active process
+	just before Packing (normally Finishing)."""
+	if packing_as_process() and PACKING in {p.name for p in active_processes()}:
+		return PACKING
 	return previous_process(PACKING)
+
+
+def process_wip(process: str, company: str) -> str | None:
+	"""WIP warehouse of an in-house process. Packing's default is the Finished Goods Store, where the
+	Packing List puts packed pieces; as a process it works in Packing WIP instead."""
+	wip = frappe.db.get_value("Process", process, "wip_warehouse")
+	if process == PACKING:
+		from velocity_ctp.production.stock import get_finished_goods_store, get_warehouse
+
+		if not wip or wip == get_finished_goods_store(company):
+			return get_warehouse(PACKING_WIP, company)
+	return wip
 
 
 def is_outsourced(process_type: str | None, party: str | None) -> bool:
@@ -79,10 +111,11 @@ def validate_process_party(process: str, party: str | None) -> frappe._dict:
 	)  # fmt: skip
 	if not info or not info.is_active:
 		frappe.throw(_("Process {0} is not active.").format(frappe.bold(process)))
-	if process in (CUTTING, PACKING):
+	if process in excluded_processes():
 		frappe.throw(
 			_(
-				"{0} is not handled by Process Issue / Receive. Use Cut Receive for cutting and Packing List for packing."
+				"{0} is not handled by Process Issue / Receive. Use Cut Receive for cutting and Packing List for "
+				"packing (or turn on Packing as Process in Velocity Settings)."
 			).format(frappe.bold(process))
 		)
 	if info.process_type == "Outsourced" and not party:
@@ -140,6 +173,10 @@ def issue_block(bundle, process: str) -> str | None:
 		return _("Bundle {0} has already been through {1} ({2}).").format(
 			bundle.name, process, stage_label(bundle)
 		)
+	if process == PACKING and cint(bundle.packed_qty):
+		return _(
+			"Bundle {0} is already partly packed ({1} of {2} pcs) from {3}; pack the rest with the Packing List."
+		).format(bundle.name, cint(bundle.packed_qty), cint(bundle.qty), bundle.current_process)
 	previous = previous_process(process)
 	if previous == CUTTING:
 		if bundle.current_process == CUTTING and bundle.status == "In Cutting":

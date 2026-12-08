@@ -100,12 +100,10 @@ class ProcessIssue(Document):
 		self.target_warehouse = self.get_target_warehouse()
 
 	def get_target_warehouse(self) -> str:
-		process_type, wip = frappe.db.get_value(
-			"Process", self.production_process, ["process_type", "wip_warehouse"]
-		)
+		process_type = frappe.db.get_value("Process", self.production_process, "process_type")
 		if flow.is_outsourced(process_type, self.party):
 			return stock.get_contractor_warehouse(self.party, self.company)
-		return wip
+		return flow.process_wip(self.production_process, self.company)
 
 	def on_submit(self) -> None:
 		rows = []

@@ -73,3 +73,12 @@ def receivable_bundles(doctype, txt, searchfield, start, page_len, filters):
 		for r in rows
 		if not flow.receive_block(r, process, party)
 	]
+
+
+@frappe.whitelist()
+@frappe.validate_and_sanitize_search_inputs
+def process_query(doctype, txt, searchfield, start, page_len, filters):
+	"""Processes for Process Issue / Receive: active, without Cutting, and without Packing unless packing is
+	a process (Velocity Settings)."""
+	names = [p.name for p in flow.issuable_processes() if (txt or "").lower() in p.name.lower()]
+	return [(name,) for name in names[start : start + page_len]]
