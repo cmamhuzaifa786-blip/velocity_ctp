@@ -143,6 +143,7 @@ def setup_masters(commit: bool = True) -> list[str]:
 
 	ensure_role(log)
 	ensure_item_attributes(log, warnings)
+	release_default_sizes_if_unused(log)
 	check_batch_tracking(warnings)
 	ensure_velocity_settings(log)
 	ensure_item_groups(log)
@@ -221,6 +222,16 @@ def ensure_item_attributes(log: list[str], warnings: list[str]) -> None:
 			ignore_permissions=True
 		)
 		log.append(f"Item Attribute {name}")
+
+
+def release_default_sizes_if_unused(log: list[str]) -> None:
+	"""ERPNext's default Size values (Small = S, ...) take the abbreviations the Velocity sizes need; remove
+	them while no item uses them (they are never used once a site has Velocity sizes in production)."""
+	from velocity_ctp.item_attributes import release_default_sizes
+
+	removed = release_default_sizes()
+	if removed:
+		log.append(f"Item Attribute Size: removed unused ERPNext default values {', '.join(removed)}")
 
 
 def ensure_item_groups(log: list[str]) -> None:

@@ -7,7 +7,11 @@ Run once on a new demo site, after `bench new-site ... --install-app erpnext --i
 It refuses to run on a site whose name does not contain "demo". Steps (each is skipped when already done):
 1. ERPNext setup wizard: Velocity Textiles (Pvt.) Ltd. (VT), Pakistan, PKR, Asia/Karachi, fiscal year
    1 July - 30 June, standard chart of accounts
-2. velocity_ctp.setup.install.setup_masters()
+2. Size attribute: ERPNext's default values (Small = S, Medium = M, Large = L, Extra Large = XL) are
+   removed before any variant exists, so the demo sizes S, M, L, XL keep those abbreviations
+   (variant codes STYLE-KHA-S, not STYLE-KHA-S1); setup_masters() does the same on any site while they
+   are unused
+   velocity_ctp.setup.install.setup_masters()
 3. velocity_ctp.setup.procurement_settings.apply()
 4. Branding: letter head "Velocity Textiles" with the logo (default), app logo and favicon
    (velocity_ctp.setup.branding.apply)
@@ -65,12 +69,29 @@ def setup_company() -> bool:
 	return True
 
 
+def release_sizes() -> None:
+	from velocity_ctp.item_attributes import release_default_sizes, suffixed_variant_values
+
+	removed = release_default_sizes()
+	print(
+		"Size attribute:",
+		f"removed ERPNext defaults {', '.join(removed)}" if removed else "nothing to remove",
+	)
+	bad = suffixed_variant_values()
+	if bad:
+		print(
+			"  WARNING: variants already use suffixed abbreviations "
+			f"({'; '.join(bad)}). Recreate the demo site to get clean variant codes."
+		)
+
+
 def run() -> None:
 	check_demo_site()
 	print("Company setup:", "done" if setup_company() else "already set up")
 	from velocity_ctp.setup import procurement_settings
 	from velocity_ctp.setup.install import setup_masters
 
+	release_sizes()
 	setup_masters()
 	procurement_settings.apply()
 	from velocity_ctp.setup import branding

@@ -410,6 +410,7 @@ class Seed:
 		self.step("receivables", setup_receivables)
 		self.step("users", setup_users)
 		self.step("styles", setup_styles)
+		check_variant_codes()
 		self.step("cost_sheets", setup_cost_sheets)
 		self.step("orders", setup_orders)
 		for _day, key, fn in sorted(timeline(), key=lambda t: -t[0]):
@@ -597,6 +598,20 @@ def setup_users() -> list[str]:
 			update_password(address, PASSWORD)
 		frappe.db.set_value("User", address, {"thread_notify": 0, "send_me_a_copy": 0}, update_modified=False)
 	return [email(u[0]) for u in USERS]
+
+
+def check_variant_codes() -> None:
+	"""Variant codes must end in the plain size and colour abbreviations (STADE OVER-KHA-S), never in a
+	digit-suffixed one (STADE OVER-KHA-S1), which is what ERPNext's default Size values cause."""
+	from velocity_ctp.item_attributes import suffixed_variant_values
+
+	bad = suffixed_variant_values(list(STYLES))
+	if bad:
+		frappe.throw(
+			"Variant codes use digit-suffixed abbreviations: "
+			+ "; ".join(bad)
+			+ ". Recreate the demo site: setup_site.run removes ERPNext's default Size values before the styles exist."
+		)
 
 
 def setup_styles() -> list[str]:

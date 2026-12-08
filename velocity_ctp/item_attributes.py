@@ -31,6 +31,84 @@ def colour_abbreviation(colour: str) -> str:
 	return "".join(w[0] for w in words[:4]).upper()
 
 
+# ERPNext's setup wizard adds these Size values. Their abbreviations (S, M, L, XL) would push the Velocity
+# sizes S, M, L, XL to S1, M1, L1, XL1 and give variant codes such as STYLE-KHA-S1.
+ERPNEXT_DEFAULT_SIZES = (
+	("Extra Small", "XS"),
+	("Small", "S"),
+	("Medium", "M"),
+	("Large", "L"),
+	("Extra Large", "XL"),
+)
+
+
+def release_default_sizes() -> list[str]:
+	"""Remove ERPNext's default Size values that no Item uses, so Velocity sizes get S, M, L, XL.
+
+	A value used by any item (template or variant) is kept. Returns the removed values.
+	"""
+	if not frappe.db.exists("Item Attribute", SIZE_ATTRIBUTE):
+		return []
+	doc = frappe.get_doc("Item Attribute", SIZE_ATTRIBUTE)
+	defaults = set(ERPNEXT_DEFAULT_SIZES)
+	candidates = [
+		r.attribute_value for r in doc.item_attribute_values if (r.attribute_value, r.abbr) in defaults
+	]
+	if not candidates:
+		return []
+	used = set(
+		frappe.get_all(
+			"Item Variant Attribute",
+			filters={"attribute": SIZE_ATTRIBUTE, "attribute_value": ("in", candidates)},
+			pluck="attribute_value",
+		)
+	)
+	removed = [v for v in candidates if v not in used]
+	if removed:
+		doc.set(
+			"item_attribute_values",
+			[r for r in doc.item_attribute_values if r.attribute_value not in removed],
+		)
+		for i, row in enumerate(doc.item_attribute_values, 1):
+			row.idx = i
+		doc.flags.ignore_permissions = True
+		doc.save()
+	return removed
+
+
+def suffixed_variant_values(templates: Iterable[str] | None = None) -> list[str]:
+	"""Size and Colour values used by variants whose abbreviation is not the Velocity one (for example
+	size S stored as S1). Limited to the variants of the given templates when given."""
+	makers = {SIZE_ATTRIBUTE: size_abbreviation, COLOUR_ATTRIBUTE: colour_abbreviation}
+	filters = {"attribute": ("in", list(makers)), "attribute_value": ("is", "set"), "parenttype": "Item"}
+	if templates is not None:
+		variants = frappe.get_all(
+			"Item", filters={"variant_of": ("in", list(templates) or [""])}, pluck="name"
+		)
+		filters["parent"] = ("in", variants or [""])
+	used = {
+		(r.attribute, r.attribute_value)
+		for r in frappe.get_all(
+			"Item Variant Attribute", filters=filters, fields=["attribute", "attribute_value"]
+		)
+	}
+	abbr = {
+		(r.parent, r.attribute_value): r.abbr
+		for r in frappe.get_all(
+			"Item Attribute Value",
+			filters={"parent": ("in", list(makers))},
+			fields=["parent", "attribute_value", "abbr"],
+		)
+	}
+	bad = []
+	for attribute, value in sorted(used):
+		stored = abbr.get((attribute, value)) or ""
+		expected = makers[attribute](value)
+		if stored != expected and re.fullmatch(re.escape(expected) + r"\d+", stored, re.I):
+			bad.append(f"{attribute} {value} = {stored}")
+	return bad
+
+
 def _unique_abbreviation(base: str, used: set[str]) -> str:
 	abbr = base or "X"
 	counter = 1
