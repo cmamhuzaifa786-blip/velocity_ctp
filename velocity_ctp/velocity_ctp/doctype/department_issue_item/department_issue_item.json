@@ -9,6 +9,7 @@
   "item_name",
   "qty",
   "uom",
+  "batch_no",
   "column_break_rate",
   "available_qty",
   "rate",
@@ -49,6 +50,14 @@
    "read_only": 1
   },
   {
+   "description": "For batch items (fabric).",
+   "fieldname": "batch_no",
+   "fieldtype": "Link",
+   "in_list_view": 0,
+   "label": "Batch",
+   "options": "Batch"
+  },
+  {
    "fieldname": "column_break_rate",
    "fieldtype": "Column Break"
   },
@@ -85,7 +94,7 @@
  "index_web_pages_for_search": 0,
  "istable": 1,
  "links": [],
- "modified": "2026-11-15 16:00:00.000000",
+ "modified": "2026-12-08 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "Velocity CTP",
  "name": "Department Issue Item",

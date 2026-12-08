@@ -254,6 +254,28 @@ def get_home_data() -> dict:
 		"pipeline": get_approval_pipeline() if can_read_job_map else None,
 		"procurement": get_procurement_summary(),
 		"ready_to_ship": ready,
+		"samples": get_open_samples() if frappe.has_permission("Sample Program", "read") else None,
+	}
+
+
+def get_open_samples(limit: int = 8) -> dict:
+	"""Open Sample Programs (not yet approved or rejected), earliest required date first."""
+	rows = frappe.get_list(
+		"Sample Program",
+		filters={"docstatus": 1, "status": ("in", ["Requested", "In Progress", "Sent", "Re-submit"])},
+		fields=["name", "customer", "style", "sample_type", "status", "required_date", "sent_date"],
+		order_by="required_date asc",
+		limit_page_length=0,
+	)
+	today = getdate(nowdate())
+	for r in rows:
+		r.days_left = date_diff(r.required_date, today) if r.required_date else None
+		r.overdue = r.status != "Sent" and r.days_left is not None and r.days_left < 0
+	return {
+		"rows": rows[:limit],
+		"total": len(rows),
+		"overdue": sum(1 for r in rows if r.overdue),
+		"waiting_buyer": sum(1 for r in rows if r.status == "Sent"),
 	}
 
 

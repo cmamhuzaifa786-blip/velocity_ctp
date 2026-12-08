@@ -195,6 +195,10 @@ doc_events = {
 		"on_submit": SHIPPING + "commission.sales_invoice_on_submit",
 		"on_cancel": SHIPPING + "commission.sales_invoice_on_cancel",
 	},
+	"Department Issue": {
+		"on_submit": "velocity_ctp.velocity_ctp.doctype.sample_program.sample_program.update_sample_cost",
+		"on_cancel": "velocity_ctp.velocity_ctp.doctype.sample_program.sample_program.update_sample_cost",
+	},
 	"Purchase Invoice": {
 		"validate": BUYING + "purchase_invoice_validate",
 		"on_cancel": BUYING + "purchase_invoice_on_cancel",

@@ -171,6 +171,7 @@ class Trace:
 		self.garment_order()
 		self.sales_orders()
 		self.job_maps()
+		self.sample_programs()
 		self.material_plans()
 		self.material_requests()
 		self.purchase_orders()
@@ -326,6 +327,38 @@ class Trace:
 			)  # fmt: skip
 		self.job_map_names = names
 		self.add("job_map", _("Job Map"), docs, required=True, missing=_("The order is on no Job Map."))
+
+	def sample_programs(self) -> None:
+		filters = [["garment_order", "=", self.go.name]]
+		names = set(frappe.get_all("Sample Program", filters=filters, pluck="name"))
+		if self.job_map_names:
+			names |= set(
+				frappe.get_all(
+					"Sample Program", filters={"job_map": ("in", self.job_map_names)}, pluck="name"
+				)
+			)
+		docs = []
+		for sp in live("Sample Program", [["name", "in", list(names) or ["__none__"]]],
+					   ["name", "creation", "docstatus", "status", "sample_type", "required_date", "sent_date", "awb_no",
+						"courier", "total_qty", "sample_cost", "made_by", "contractor", "decided_by"]):  # fmt: skip
+			check, message = draft_note(sp)
+			if check == OK and sp.status in ("Requested", "In Progress", "Re-submit") and sp.required_date and \
+					getdate(sp.required_date) < self.today:  # fmt: skip
+				check, message = (
+					WARN,
+					_("Overdue: required by {0}.").format(frappe.format(sp.required_date, "Date")),
+				)
+			elif check == OK and sp.status == "Sent":
+				check, message = WARN, _("Waiting for the buyer's decision.")
+			docs.append(
+				row("Sample Program", sp.name, sp.sent_date or sp.creation, _(sp.status), user_name(sp.decided_by),
+					party=sp.contractor or _(sp.made_by or ""), qty=sp.total_qty, value=sp.sample_cost or None,
+					currency=frappe.get_cached_value("Company", self.go.company, "default_currency"),
+					details=_("{0} sample · due {1}").format(_(sp.sample_type), frappe.format(sp.required_date, "Date"))
+					+ (" · " + " ".join(v for v in (sp.courier, sp.awb_no) if v) if sp.awb_no or sp.courier else ""),
+					check=check, message=message)
+			)  # fmt: skip
+		self.add("sample_program", _("Sample Programs"), docs)
 
 	def has_cutting(self) -> bool:
 		if not hasattr(self, "_has_cutting"):

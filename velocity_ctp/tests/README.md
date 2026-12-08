@@ -50,6 +50,15 @@ goes to Packing (Packing WIP) and back, and only then can a Packing List pack it
 bench --site velocity.local execute velocity_ctp.tests.test_packing_process.run
 ```
 
+## Sample Program
+
+Fit sample approval ticks and unticks the Job Map's Fit approval, PP cannot be un-approved once cutting has
+started, a rejection with comments becomes Re-submit, and a Department Issue records the sample cost. Rolled back:
+
+```bash
+bench --site velocity.local execute velocity_ctp.tests.test_sample_program.run
+```
+
 ## Screenshot check
 
 `screenshots/run.js` opens the Velocity pages in a headless Chromium and saves full-page screenshots.

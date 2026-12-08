@@ -8,6 +8,7 @@
   "issue_type",
   "department",
   "job_map",
+  "sample_program",
   "purpose",
   "column_break_1",
   "posting_date",
@@ -51,6 +52,14 @@
    "in_standard_filter": 1,
    "label": "Job Map",
    "options": "Job Map"
+  },
+  {
+   "depends_on": "eval:doc.issue_type=='Issue'",
+   "description": "Stock used for a sample (fabric, trims or consumables): its cost is recorded on the Sample Program.",
+   "fieldname": "sample_program",
+   "fieldtype": "Link",
+   "label": "Sample Program",
+   "options": "Sample Program"
   },
   {
    "fieldname": "purpose",
@@ -163,7 +172,7 @@
  "index_web_pages_for_search": 0,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-11-15 10:00:00.000000",
+ "modified": "2026-12-08 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "Velocity CTP",
  "name": "Department Issue",

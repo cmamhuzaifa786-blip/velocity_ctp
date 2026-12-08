@@ -66,12 +66,19 @@ class DepartmentIssue(Document):
 			self.warehouse = stock.get_warehouse(CHEMICAL_STORE, self.company)
 		if not self.items:
 			frappe.throw(_("Please add at least one item."))
-		validate_items_in_group(self.items, NON_PRODUCT_GROUP, "Department Issue")
+		self.validate_sample_program()
+		if not self.sample_program:
+			# Samples may use any stock item (fabric, trims); other issues only non-product consumables.
+			validate_items_in_group(self.items, NON_PRODUCT_GROUP, "Department Issue")
 		for row in self.items:
 			if flt(row.qty) <= 0:
 				frappe.throw(_("Row {0}: Qty must be greater than zero.").format(row.idx))
 			if not frappe.get_cached_value("Item", row.item, "is_stock_item"):
 				frappe.throw(_("Row {0}: {1} is not a stock item.").format(row.idx, frappe.bold(row.item)))
+			if frappe.get_cached_value("Item", row.item, "has_batch_no") and not row.batch_no:
+				frappe.throw(
+					_("Row {0}: please select the batch of {1}.").format(row.idx, frappe.bold(row.item))
+				)
 		self.expense_account = consumption_account(self.company)
 		self.cost_center = department_cost_center(self.department, self.company)
 		if self.issue_type == "Issue":
@@ -79,6 +86,28 @@ class DepartmentIssue(Document):
 		else:
 			self.validate_return()
 		self.total_amount = flt(sum(flt(r.amount) for r in self.items), self.precision("total_amount"))
+
+	def validate_sample_program(self) -> None:
+		if self.issue_type != "Issue":
+			if self.against_issue:
+				self.sample_program = frappe.db.get_value(
+					"Department Issue", self.against_issue, "sample_program"
+				)
+			return
+		if not self.sample_program:
+			return
+		sp = frappe.db.get_value(
+			"Sample Program", self.sample_program, ["docstatus", "status", "job_map"], as_dict=True
+		)
+		if not sp or sp.docstatus != 1:
+			frappe.throw(_("Sample Program {0} must be submitted.").format(frappe.bold(self.sample_program)))
+		if self.docstatus == 0 and sp.status not in ("Requested", "In Progress", "Re-submit"):
+			frappe.throw(
+				_("Sample Program {0} is {1}; stock is issued only for a sample still being made.").format(
+					frappe.bold(self.sample_program), _(sp.status)
+				)
+			)
+		self.job_map = self.job_map or sp.job_map
 
 	def requested(self) -> dict[str, float]:
 		totals: dict[str, float] = defaultdict(float)
@@ -177,6 +206,8 @@ class DepartmentIssue(Document):
 				"expense_account": self.expense_account,
 				"cost_center": self.cost_center,
 			}
+			if row.get("batch_no"):
+				values.update(use_serial_batch_fields=1, batch_no=row.batch_no)
 			if self.issue_type == "Issue":
 				values["s_warehouse"] = self.warehouse
 			else:
@@ -219,13 +250,17 @@ def issue_rows(issue: str) -> dict[str, dict]:
 	for row in frappe.get_all(
 		"Department Issue Item",
 		filters={"parent": issue, "parenttype": "Department Issue"},
-		fields=["item", "qty", "amount"],
+		fields=["item", "qty", "amount", "batch_no"],
 	):
-		t = totals.setdefault(row.item, {"qty": 0.0, "amount": 0.0})
+		t = totals.setdefault(row.item, {"qty": 0.0, "amount": 0.0, "batch_no": row.batch_no})
 		t["qty"] += flt(row.qty)
 		t["amount"] += flt(row.amount)
 	return {
-		item: {"qty": t["qty"], "rate": flt(t["amount"] / t["qty"], 9) if t["qty"] else 0.0}
+		item: {
+			"qty": t["qty"],
+			"rate": flt(t["amount"] / t["qty"], 9) if t["qty"] else 0.0,
+			"batch_no": t["batch_no"],
+		}
 		for item, t in totals.items()
 	}
 
@@ -248,7 +283,12 @@ def get_return_items(against_issue: str) -> list[dict]:
 	issued = issue_rows(against_issue)
 	returned = returned_qty(against_issue)
 	return [
-		{"item": item, "qty": flt(v["qty"] - returned.get(item, 0.0), 6), "rate": v["rate"]}
+		{
+			"item": item,
+			"qty": flt(v["qty"] - returned.get(item, 0.0), 6),
+			"rate": v["rate"],
+			"batch_no": v["batch_no"],
+		}
 		for item, v in issued.items()
 		if v["qty"] - returned.get(item, 0.0) > EPS
 	]

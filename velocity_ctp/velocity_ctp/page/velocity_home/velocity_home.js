@@ -75,6 +75,7 @@ class VelocityHome {
 					${data.pipeline ? this.pipeline_html(data.pipeline) : ""}
 					${data.procurement ? this.procurement_html(data.procurement) : ""}
 					${data.ready_to_ship ? this.ready_html(data.ready_to_ship) : ""}
+					${data.samples ? this.samples_html(data.samples) : ""}
 					<div class="vt-card">
 						<div class="vt-card__title">${__("Quick Actions")}</div>
 						<div class="vt-quick">
@@ -310,6 +311,34 @@ class VelocityHome {
 		</div>`;
 	}
 
+	samples_html(samples) {
+		const esc = frappe.utils.escape_html;
+		const rows = samples.rows || [];
+		const body = rows.length
+			? `<div class="vt-table-wrap"><table class="vt-table">
+				<thead><tr><th>${__("Sample")}</th><th>${__("Status")}</th><th class="vt-num">${__("Due")}</th></tr></thead>
+				<tbody>${rows
+					.map(
+						(r) => `<tr data-sample="${esc(r.name)}" class="${r.overdue ? "vt-row--overdue" : ""}">
+							<td><span class="vt-link">${esc(__(r.sample_type))} · ${esc(r.style)}</span><div class="vt-muted small">${esc(r.customer)} · ${esc(r.name)}</div></td>
+							<td>${esc(__(r.status))}</td>
+							<td class="vt-num vt-days">${r.days_left === null ? "—" : r.days_left < 0 ? __("{0} days late", [-r.days_left]) : __("{0} days", [r.days_left])}</td></tr>`
+					)
+					.join("")}</tbody></table></div>`
+			: `<div class="vt-empty vt-empty--compact">${__("No open samples.")}</div>`;
+		const hint = [
+			__("{0} open", [samples.total]),
+			samples.overdue ? __("{0} overdue", [samples.overdue]) : null,
+			samples.waiting_buyer ? __("{0} with the buyer", [samples.waiting_buyer]) : null,
+		]
+			.filter(Boolean)
+			.join(" · ");
+		return `<div class="vt-card">
+			<div class="vt-card__title"><span class="vt-link" data-sample-report>${__("Open Samples")}</span><span class="vt-card__hint">${hint}</span></div>
+			${body}
+		</div>`;
+	}
+
 	procurement_html(procurement) {
 		const cards = procurement.cards || [];
 		const waiting = cards.reduce((t, c) => t + (c.value || 0), 0);
@@ -332,6 +361,8 @@ class VelocityHome {
 	}
 
 	bind(data) {
+		this.$body.find("tr[data-sample]").on("click", (e) => frappe.set_route("Form", "Sample Program", e.currentTarget.dataset.sample));
+		this.$body.find("[data-sample-report]").on("click", () => frappe.set_route("query-report", "Sample Status"));
 		this.$body.find("tr[data-ready]").on("click", (e) => {
 			frappe.route_options = { garment_order: e.currentTarget.dataset.ready, docstatus: 1, delivery_note: ["is", "not set"] };
 			frappe.set_route("List", "Packing List");

@@ -355,8 +355,14 @@
  ],
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
- "links": [],
- "modified": "2026-11-17 12:00:00.000000",
+ "links": [
+  {
+   "link_doctype": "Sample Program",
+   "link_fieldname": "garment_order",
+   "group": "Samples"
+  }
+ ],
+ "modified": "2026-12-08 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "Velocity CTP",
  "name": "Garment Order",
