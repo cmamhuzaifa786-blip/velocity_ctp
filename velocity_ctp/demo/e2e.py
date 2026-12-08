@@ -3,12 +3,14 @@
     bench --site velocity-demo.local execute velocity_ctp.demo.e2e.run
     bench --site velocity-demo.local execute velocity_ctp.demo.e2e.run --kwargs '{"dry_run": 1}'
 
-Cost Sheet -> approval -> Garment Order -> Sales Order -> Job Map approvals -> Material Plan -> Material
-Requests -> approval -> fabric, accessory and service POs (and a shortfall PO) -> approvals -> Gate Inward
-(Purchase) -> Purchase Receipt from the Gate Inward (lots, shades, inspection) -> Purchase Invoice ->
-accessory allocation and issue -> Fabric Issue -> Marker -> Cut Receive -> bundles -> Stitching (CMT,
-service order, gate challan) -> Washing -> Finishing -> Packing List -> Delivery Note -> Gate Outward ->
-Commercial Invoice -> contractor bill runs -> Order Trace.
+Cost Sheet -> approval -> Garment Order (waist x inseam) -> Sales Order -> Job Map approvals -> Sample
+Program (PP) -> OK to Cut -> Material Plan -> Material Requests -> approval -> imported fabric, accessory and
+service POs (and a shortfall PO) -> approvals -> Gate Inward (Purchase) -> Purchase Receipt from the Gate
+Inward (lots, shades, inspection) -> Import Bill (duties, freight, clearing: landed cost) -> Purchase Invoice
+-> accessory allocation -> Cutting Order -> Cutting Request (approved by the cutting approver) -> Fabric
+Issue -> Marker -> Cut Receive -> bundles -> Stitching (CMT, service order, gate challan) -> Washing ->
+Finishing -> Packing (issue and receive) -> Packing List -> Delivery Note -> Gate Outward -> Commercial
+Invoice -> contractor bill runs -> Order Trace -> variant codes and GL = stock value.
 
 Every step runs through the app's own code paths as the demo user of that role (approvals by the approver
 role). Each step records the document, the user, what was carried forward from the previous document and
@@ -27,10 +29,13 @@ from frappe.utils import cint, flt, nowdate
 
 from velocity_ctp.demo.seed import (
 	ACCOUNTS,
+	CLEARING_AGENT,
 	COSTING,
 	COSTING_APPROVER,
 	CUTTER,
+	FORWARDER,
 	HEAD_RATES,
+	IMPORT_MILL,
 	KAFIL,
 	L1,
 	L2,
@@ -48,14 +53,26 @@ from velocity_ctp.demo.seed import (
 
 PREFIX = "velocity_e2e:"
 
-# The new order: Ink Clothing re-orders STADE OVER for the next season in a printed twill.
-CUSTOMER, STYLE, CURRENCY, RATE = "Ink Clothing", "STADE OVER", "USD", 276
-BUYER_PO = "INK-SO-1240"
-QUOTED = 9.20
-FABRIC = ("Body", "FAB-TWILL-PRT-24150", "24X150/76X60 2/1 Twill Printed", 1.20, 575)
-FABRIC_SUPPLIER = "MS Clothing"
-LOTS = [("MSC-PRT-21", "Print 21"), ("MSC-PRT-22", "Print 22")]
-LINES = {c: {s: 24 for s in ("S", "M", "L", "XL", "XXL")} for c in ("Khaki", "Olive")}
+# The new order: TCW re-orders SKINNY JEANS 5PKT by waist and inseam, in a stretch denim imported from China.
+CUSTOMER, STYLE, CURRENCY, RATE = "TCW Trends Inc.", "SKINNY JEANS 5PKT", "USD", 276
+BUYER_PO = "TCW-46010"
+QUOTED = 8.40
+FABRIC = ("Body", "FAB-DENIM-STRETCH", "Stretch Denim 11 oz (imported)", 1.15, 610)
+FABRIC_SUPPLIER = IMPORT_MILL
+LOTS = [("CZ-ST-1101", "Indigo 11"), ("CZ-ST-1102", "Indigo 12")]
+WAISTS, INSEAMS = ("30", "32", "34", "36"), ("30", "32", "34")
+# colour -> (waist, inseam) -> qty: 2 colours x 4 waists x 3 inseams x 10 = 240 pieces
+LINES = {c: {(w, i): 10 for w in WAISTS for i in INSEAMS} for c in ("Rinse Blue", "Black")}
+TOTAL = sum(sum(v.values()) for v in LINES.values())
+# Import Bill for the fabric: charge, amount (PKR), paid to, party invoice no.
+IMPORT_CHARGES = [
+	("Customs Duty", 17340, CLEARING_AGENT, None),
+	("Additional Customs Duty", 3468, CLEARING_AGENT, None),
+	("Sales Tax", 35100, CLEARING_AGENT, None),
+	("Freight", 9500, FORWARDER, "SFF-26-3417"),
+	("Insurance", 900, FORWARDER, "SFF-26-3417"),
+	("Clearing & Forwarding", 6000, CLEARING_AGENT, "ARC-1240"),
+]
 ACCESSORIES = [
 	# item, basis, consumption per piece, process it is issued to
 	("ACC-METAL-BUTTON", 1, "Finishing"),
@@ -81,7 +98,7 @@ USERS = {
 	L2: "Tariq Mehmood (PO Approver L2)",
 	STORE: "Rashid Khan (Store Keeper and Gate)",
 	CUTTER: "Imran Ali (Cutting Supervisor)",
-	PRODUCTION: "Shahid Hussain (Production Supervisor, Gate Approver)",
+	PRODUCTION: "Shahid Hussain (Production Supervisor, Gate and Cutting Approver)",
 	ACCOUNTS: "Sana Javed (Accounts)",
 }
 
@@ -155,6 +172,9 @@ def run(dry_run: bool = False) -> None:
 				print("    FAIL", r["name"], [c["label"] for c in r["checks"] if not c["ok"]])
 		if not dry_run:
 			write_report()
+	except Exception:
+		frappe.db.rollback()  # drop the failing step only: every finished step is already committed
+		raise
 	finally:
 		frappe.set_user("Administrator")
 		if dry_run:
@@ -285,15 +305,15 @@ def garment_order(s: Step) -> None:
 				"merchandiser": MIRZA,
 				"cost_sheet": cs,
 				"items": [
-					{"colour": c, "size": sz, "order_qty": q, "rate": QUOTED}
+					{"colour": c, "size": w, "inseam": i, "order_qty": q, "rate": QUOTED}
 					for c, sizes in LINES.items()
-					for sz, q in sizes.items()
+					for (w, i), q in sizes.items()
 				],
 			}
 		)
 		go.insert()
 		go.submit()
-	total = sum(sum(v.values()) for v in LINES.values())
+	total = TOTAL
 	s.record(
 		"Garment Order",
 		"Garment Order",
@@ -306,8 +326,12 @@ def garment_order(s: Step) -> None:
 			eq("Currency", go.currency, CURRENCY),
 			eq("Order qty", go.total_order_qty, total),
 			("Every line at the Cost Sheet quote", all(flt(r.rate) == QUOTED for r in go.items)),
-			("Variant item codes set for every colour and size", all(r.item_code for r in go.items)),
-			eq("Lines (colour x size)", len(go.items), 10),
+			("Variant item codes set for every colour, waist and inseam", all(r.item_code for r in go.items)),
+			eq("Lines (colour x waist x inseam)", len(go.items), 24),
+			(
+				"Variant code ends in waist and inseam (e.g. " + go.items[0].item_code + ")",
+				all(r.item_code.endswith(f"-{r.size}-{r.inseam}") for r in go.items),
+			),
 		],
 	)
 	s.docs = {"garment_order": go.name}
@@ -376,13 +400,7 @@ def job_map(s: Step) -> None:
 			blocked = True
 			frappe.clear_messages()
 		jm.reload()
-		for field in (
-			"fit_sample_approved",
-			"size_set_sample_approved",
-			"photo_sample_approved",
-			"pp_sample_approved",
-			"ok_to_cut",
-		):
+		for field in ("fit_sample_approved", "size_set_sample_approved", "photo_sample_approved"):
 			jm.set(field, 1)
 			jm.save()
 	jm.reload()
@@ -395,21 +413,67 @@ def job_map(s: Step) -> None:
 		[
 			("OK to Cut refused before the PP sample approval", blocked),
 			(
-				"Fit, Size Set, Photo, PP approvals stamped with date and approver",
+				"Fit, Size Set and Photo approvals stamped with date and approver",
 				all(
 					jm.get(f)
-					for f in (
-						"fit_sample_approved",
-						"size_set_sample_approved",
-						"photo_sample_approved",
-						"pp_sample_approved",
-					)
+					for f in ("fit_sample_approved", "size_set_sample_approved", "photo_sample_approved")
 				),
 			),
-			eq("Status", jm.status, "Ready to Cut"),
+			("PP approval left to the Sample Program", not jm.pp_sample_approved),
 		],
 	)
 	s.docs = {"job_map": jm.name}
+
+
+def sample_program(s: Step) -> None:
+	"""PP sample: requested, made, sent to the buyer and approved; the approval ticks PP on the Job Map, then
+	OK to Cut is given."""
+	go = doc("garment_order")["garment_order"]
+	jm = doc("job_map")["job_map"]
+	with as_user(MIRZA):
+		sp = frappe.get_doc(
+			{
+				"doctype": "Sample Program",
+				"customer": CUSTOMER,
+				"style": STYLE,
+				"garment_order": go,
+				"sample_type": "PP",
+				"required_date": days_ahead(5),
+				"made_by": "In-house",
+				"items": [{"colour": "Rinse Blue", "size": "32", "inseam": "32", "qty": 2}],
+			}
+		).insert()
+		sp.submit()
+		for values in (
+			{"status": "In Progress"},
+			{"status": "Sent", "sent_date": nowdate(), "courier": "DHL Express", "awb_no": "4471230115"},
+			{"status": "Approved", "buyer_comments": "PP approved for bulk."},
+		):
+			sp.reload()
+			sp.update(values)
+			sp.save()
+		pp = frappe.db.get_value("Job Map", jm, "pp_sample_approved")
+		j = frappe.get_doc("Job Map", jm)
+		j.ok_to_cut = 1
+		j.save()
+	sp.reload()
+	s.record(
+		"Sample Program (PP)",
+		"Sample Program",
+		sp.name,
+		MIRZA,
+		[f"Garment Order {go}: customer and style", f"Job Map {jm} from the order"],
+		[
+			eq("Job Map", sp.job_map, jm),
+			eq("Status", sp.status, "Approved"),
+			("Sent date, courier and AWB recorded", bool(sp.sent_date and sp.courier and sp.awb_no)),
+			("Approval ticked PP on the Job Map", bool(pp)),
+			eq(
+				"Job Map status after OK to Cut", frappe.db.get_value("Job Map", jm, "status"), "Ready to Cut"
+			),
+		],
+	)
+	s.docs = {"sample_program": sp.name}
 
 
 # ----------------------------------------------------------------------------------------------
@@ -457,7 +521,7 @@ def material_plan(s: Step) -> None:
 		[
 			eq("Fabric from the Cost Sheet", fabric_row.fabric_item, FABRIC[1]),
 			eq("Consumption per piece", fabric_row.consumption_per_pc, FABRIC[3]),
-			eq("Cutting qty", plan.cutting_qty_total, 240),
+			eq("Cutting qty", plan.cutting_qty_total, TOTAL),
 			(f"Shortfall: {', '.join(f'{k} {v:g}' for k, v in short.items())}", bool(short)),
 		],
 	)
@@ -713,6 +777,80 @@ def receive_fabric(s: Step) -> None:
 	}
 
 
+def import_bill(s: Step) -> None:
+	from velocity_ctp.velocity_ctp.doctype.import_bill.import_bill import get_receipts
+
+	pr = doc("receive_fabric")["purchase_receipt"]
+
+	def stock_value() -> float:
+		return flt(
+			frappe.db.sql(
+				"""select sum(stock_value_difference) from `tabStock Ledger Entry`
+				where voucher_no=%s and is_cancelled=0""",
+				pr,
+			)[0][0]
+		)
+
+	before = stock_value()
+	with as_user(ACCOUNTS):
+		receipts = get_receipts(FABRIC_SUPPLIER, company())
+		bill = frappe.get_doc(
+			{
+				"doctype": "Import Bill",
+				"supplier": FABRIC_SUPPLIER,
+				"posting_date": nowdate(),
+				"lc_no": "LC-MCB-2612-0131",
+				"gd_no": "KAPE-HC-120377",
+				"gd_date": nowdate(),
+				"bl_awb_no": "COSU 6301190457",
+				"port": "Karachi (KICT)",
+				"purchase_receipts": [
+					{"purchase_receipt": r["purchase_receipt"]}
+					for r in receipts
+					if r["purchase_receipt"] == pr
+				],
+				"charges": [
+					{"charge_type": c, "amount": a, "party": p, "bill_no": b} for c, a, p, b in IMPORT_CHARGES
+				],
+			}
+		).insert()
+		bill.submit()
+	bill.reload()
+	landed = sum(a for c, a, _p, _b in IMPORT_CHARGES if c != "Sales Tax")
+	after = stock_value()
+	metres = flt(frappe.db.get_value("Purchase Receipt", pr, "total_qty"))
+	rate = flt(after / metres, 2) if metres else 0
+	pis = sorted({r.voucher_no for r in bill.charges if r.book_as == "Purchase Invoice"})
+	s.record(
+		"Import Bill (landed cost of the fabric)",
+		"Import Bill",
+		bill.name,
+		ACCOUNTS,
+		[
+			f"Purchase Receipt {pr} of {FABRIC_SUPPLIER} (foreign supplier) from Get Purchase Receipts",
+			"LC, GD, B/L and the charges from the clearing agent and forwarder",
+		],
+		[
+			eq("Landed cost to stock (duties and services, not sales tax)", bill.total_landed_cost, landed),
+			eq("Recoverable sales tax to the input tax account", bill.total_input_tax, 35100),
+			eq("Receipt stock value raised by the landed cost", flt(after - before, 2), landed),
+			(
+				f"Landed Cost Voucher {bill.landed_cost_voucher} submitted (distributed by value)",
+				bool(bill.landed_cost_voucher),
+			),
+			(f"Duties Journal Entry {bill.journal_entry}", bool(bill.journal_entry)),
+			eq("Purchase Invoices (forwarder, clearing agent)", len(pis), 2),
+			(f"Fabric value per metre {rate:g} (PO rate {FABRIC[4]} plus landed cost)", rate > FABRIC[4]),
+		],
+	)
+	s.docs = {
+		"import_bill": bill.name,
+		"landed_cost_voucher": bill.landed_cost_voucher,
+		"journal_entry": bill.journal_entry,
+		"invoices": pis,
+	}
+
+
 def inspect_rows(pr, rejected: dict[str, int]) -> list[str]:
 	"""Incoming inspections for the rows that need one; returns their names."""
 	names = []
@@ -955,11 +1093,74 @@ def accessory_allocation(s: Step) -> None:
 
 
 def cutting(s: Step) -> None:
+	from erpnext.stock.doctype.batch.batch import get_batch_qty
+
+	from velocity_ctp.velocity_ctp.doctype.cutting_order.cutting_order import get_lines, make_cutting_request
+
 	go = doc("garment_order")["garment_order"]
 	jm = doc("job_map")["job_map"]
 	service = doc("service_orders")["Cutting"]
 	batches = doc("receive_fabric")["batches"]
-	from erpnext.stock.doctype.batch.batch import get_batch_qty
+
+	with as_user(CUTTER):
+		co = frappe.get_doc(
+			{
+				"doctype": "Cutting Order",
+				"job_map": jm,
+				"planned_date": nowdate(),
+				"cutting_type": "Contractor",
+				"cutting_party": KAFIL,
+				"service_order": service,
+				"items": get_lines(jm),
+			}
+		).insert()
+		co.submit()
+	s.record(
+		"Cutting Order",
+		"Cutting Order",
+		co.name,
+		CUTTER,
+		[
+			f"Job Map {jm} (Ready to Cut): every colour, waist and inseam of {go} with its cutting qty",
+			f"Service order {service}",
+		],
+		[
+			eq("Pieces to cut", co.total_qty, TOTAL),
+			eq("Lines", len(co.items), 24),
+			("Inseam on every line", all(r.inseam for r in co.items)),
+			eq("Status", co.status, "Open"),
+		],
+	)
+	with as_user(CUTTER):
+		mr = make_cutting_request(co.name)
+		workflow("Material Request", mr, "Submit for Approval")
+		refused = False
+		try:
+			workflow("Material Request", mr, "Approve")
+		except Exception:
+			refused = True
+			frappe.clear_messages()
+	with as_user(PRODUCTION):
+		workflow("Material Request", mr, "Approve")
+	m = frappe.get_doc("Material Request", mr)
+	s.record(
+		"Cutting Request (approved by the cutting approver)",
+		"Material Request",
+		mr,
+		PRODUCTION,
+		[f"Cutting Order {co.name}: fabric from the Material Plan (consumption and wastage)"],
+		[
+			eq("Type", m.material_request_type, "Material Transfer"),
+			eq("Fabric", m.items[0].item_code, FABRIC[1]),
+			("The cutting supervisor cannot approve it", refused),
+			eq("Workflow state", m.workflow_state, "Approved"),
+			eq(
+				"Linked on the Cutting Order",
+				frappe.db.get_value("Cutting Order", co.name, "cutting_request"),
+				mr,
+			),
+		],
+	)
 
 	markers, issues = [], []
 	for colour, batch in zip(LINES, batches, strict=True):
@@ -974,6 +1175,7 @@ def cutting(s: Step) -> None:
 					"doctype": "Fabric Issue",
 					"issue_type": "Issue",
 					"job_map": jm,
+					"material_request": mr,
 					"cutting_party": KAFIL,
 					"posting_date": nowdate(),
 					"items": [
@@ -991,6 +1193,7 @@ def cutting(s: Step) -> None:
 				{
 					"doctype": "Cutting Marker",
 					"job_map": jm,
+					"cutting_order": co.name,
 					"garment_order": go,
 					"colour": colour,
 					"fabric_item": FABRIC[1],
@@ -1000,7 +1203,7 @@ def cutting(s: Step) -> None:
 					"no_of_plies": plies,
 					"end_loss_percent": 2,
 					"marker_efficiency": 85,
-					"size_ratio": [{"size": sz, "ratio": 1} for sz in sizes],
+					"size_ratio": [{"size": w, "inseam": i, "ratio": 1} for w, i in sizes],
 				}
 			).insert()
 			mk.submit()
@@ -1012,9 +1215,11 @@ def cutting(s: Step) -> None:
 			"Fabric Issue",
 			fi.name,
 			CUTTER,
-			[f"Job Map {jm}", f"Lot {lot}, shade {shade} (Batch {batch})"],
+			[f"Cutting Request {mr} (approved)", f"Lot {lot}, shade {shade} (Batch {batch})"],
 			[
 				eq("Fabric", fi.items[0].fabric_item, FABRIC[1]),
+				eq("Cutting Order from the request", fi.cutting_order, co.name),
+				("Row linked to the request row", bool(fi.items[0].material_request_item)),
 				eq("Shade carried from the lot", fi.items[0].shade_remarks, shade),
 			],
 		)
@@ -1023,7 +1228,10 @@ def cutting(s: Step) -> None:
 			"Cutting Marker",
 			mk.name,
 			CUTTER,
-			[f"Garment Order {go} colour {colour}, sizes S-XXL", f"Batch {batch} (lot {lot})"],
+			[
+				f"Cutting Order {co.name}: {colour}, waists 30-36 x inseams 30/32/34",
+				f"Batch {batch} (lot {lot})",
+			],
 			[eq("Pieces planned", mk.get("total_pcs") or plies * len(sizes), plies * len(sizes))],
 		)
 	with as_user(CUTTER):
@@ -1031,6 +1239,7 @@ def cutting(s: Step) -> None:
 			{
 				"doctype": "Cut Receive",
 				"job_map": jm,
+				"cutting_order": co.name,
 				"cutting_party": KAFIL,
 				"posting_date": nowdate(),
 				"service_order": service,
@@ -1040,32 +1249,36 @@ def cutting(s: Step) -> None:
 		cr.sync_from_markers()
 		for p in cr.pieces:
 			colour = next(c for c, m in markers if m == p.cutting_marker)
-			p.cut_qty = LINES[colour][p.size]
+			p.cut_qty = LINES[colour][(p.size, p.inseam)]
 			p.rejected_qty = 0
 		for f in cr.fabric:
 			f.used_qty = round(flt(f.required_qty) * 0.99, 1)
 		cr.insert()
 		cr.submit()
 	bundles = frappe.get_all(
-		"Bundle", filters={"cut_receive": cr.name}, fields=["name", "qty", "colour", "size"]
+		"Bundle", filters={"cut_receive": cr.name}, fields=["name", "qty", "colour", "size", "inseam"]
 	)
 	cut = defaultdict(float)
 	for b in bundles:
-		cut[(b.colour, b.size)] += flt(b.qty)
-	expected = {(c, sz): q for c, sizes in LINES.items() for sz, q in sizes.items()}
+		cut[(b.colour, b.size, b.inseam)] += flt(b.qty)
+	expected = {(c, w, i): q for c, sizes in LINES.items() for (w, i), q in sizes.items()}
+	co.reload()
 	s.record(
 		"Cut Receive",
 		"Cut Receive",
 		cr.name,
 		CUTTER,
 		[
-			f"Markers {', '.join(m for _c, m in markers)}: colours, sizes, plies",
+			f"Markers {', '.join(m for _c, m in markers)}: colours, waists, inseams, plies",
+			f"Cutting Order {co.name}",
 			f"Service order {service} (piece rate {CUTTING_RATE})",
 		],
 		[
-			eq("Pieces cut", sum(flt(p.cut_qty) for p in cr.pieces), 240),
+			eq("Pieces cut", sum(flt(p.cut_qty) for p in cr.pieces), TOTAL),
 			("Stock entry made (fabric consumed, pieces into Cutting WIP)", bool(cr.stock_entry)),
 			eq("Service order", cr.service_order, service),
+			eq("Cutting Order status", co.status, "Cut"),
+			eq("Cutting Order % cut", co.per_cut, 100),
 		],
 	)
 	s.record(
@@ -1073,16 +1286,18 @@ def cutting(s: Step) -> None:
 		"Bundle",
 		f"{len(bundles)} bundles",
 		CUTTER,
-		[f"Cut Receive {cr.name}: colour, size, qty per bundle"],
+		[f"Cut Receive {cr.name}: colour, waist, inseam and qty per bundle"],
 		[
-			("Bundle qty per colour/size = cut qty", dict(cut) == expected),
+			("Bundle qty per colour/waist/inseam = cut qty", dict(cut) == expected),
 			(
-				f"{len(bundles)} bundles, every one with colour, size and qty",
-				all(b.colour and b.size and b.qty for b in bundles),
+				f"{len(bundles)} bundles, every one with colour, waist, inseam and qty",
+				all(b.colour and b.size and b.inseam and b.qty for b in bundles),
 			),
 		],
 	)
 	s.docs = {
+		"cutting_order": co.name,
+		"cutting_request": mr,
 		"fabric_issues": issues,
 		"markers": [m for _c, m in markers],
 		"cut_receive": cr.name,
@@ -1183,14 +1398,22 @@ def process_step(s: Step, process: str, party: str | None, service: str | None, 
 		[
 			eq("Fresh + rejected = issued", pr.total_fresh + pr.total_rejected, issued),
 			eq("Rejected", pr.total_rejected, reject),
-			(
-				"Stock entry made" if party else "Conversion cost absorbed (absorption entry)",
-				bool(pr.stock_entry or pr.absorption_entry),
-			),
+			absorption_check(pr, party, process),
 		],
 	)
 	out["receive"] = pr.name
 	return out
+
+
+def absorption_check(pr, party: str | None, process: str) -> tuple[str, bool]:
+	"""Outsourced: the receive makes a stock entry. In-house: it absorbs the conversion cost when the process
+	has an absorption rate (Packing has none on the demo site, so there is nothing to absorb)."""
+	if party:
+		return ("Stock entry made", bool(pr.stock_entry))
+	rate = flt(frappe.db.get_value("Process", process, "absorption_rate_per_pc"))
+	if not rate:
+		return (f"No absorption rate on {process}: nothing absorbed", not pr.absorption_entry)
+	return (f"Conversion cost absorbed at {rate:g}/pc (absorption entry)", bool(pr.absorption_entry))
 
 
 def stitching(s: Step) -> None:
@@ -1248,6 +1471,7 @@ def packing(s: Step) -> None:
 	from velocity_ctp.velocity_ctp.doctype.packing_list.packing_list import get_available, get_next_carton
 
 	go = doc("garment_order")["garment_order"]
+	step = process_step(s, "Packing", None, None)  # packing is a process on the demo site
 	lines = get_available(go)
 	carton = get_next_carton(go)
 	rows = []
@@ -1260,6 +1484,7 @@ def packing(s: Step) -> None:
 					"carton_to": carton,
 					"colour": line["colour"],
 					"size": line["size"],
+					"inseam": line.get("inseam"),
 					"pcs_per_carton": qty,
 				}
 			)
@@ -1277,20 +1502,29 @@ def packing(s: Step) -> None:
 			}
 		).insert()
 		pl.submit()
-	finished = 240 - STITCH_REJECT
+	finished = TOTAL - STITCH_REJECT
 	s.record(
 		"Packing List",
 		"Packing List",
 		pl.name,
 		PRODUCTION,
-		[f"Finished pieces of {go} per colour/size", f"Sales Order {doc('sales_order')['sales_order']}"],
+		[
+			f"Pieces of {go} received from Packing (Process Receive {step['receive']}) per colour, waist and inseam",
+			f"Sales Order {doc('sales_order')['sales_order']}",
+		],
 		[
 			eq("Pieces packed = finished", pl.total_pcs, finished),
+			("Inseam on every carton row", all(r.inseam for r in pl.cartons)),
 			eq("Sales Order", pl.sales_order, doc("sales_order")["sales_order"]),
 			("Stock entry made (pieces into the Finished Goods Store)", bool(pl.stock_entry)),
 		],
 	)
-	s.docs = {"packing_list": pl.name, "pcs": pcs}
+	s.docs = {
+		"packing_issue": step["issue"],
+		"packing_receive": step["receive"],
+		"packing_list": pl.name,
+		"pcs": pcs,
+	}
 
 
 def shipment(s: Step) -> None:
@@ -1347,13 +1581,13 @@ def shipment(s: Step) -> None:
 				"form_e_no": "FE-KHI-90127",
 				"form_e_date": nowdate(),
 				"port_of_loading": "Karachi, Pakistan",
-				"destination": "London, United Kingdom",
+				"destination": "Los Angeles, United States",
 				"vessel_flight": "CMA CGM TAGE V.0WE1",
 				"vessel_date": nowdate(),
 				"bl_awb_no": "CMDU KHI1240771",
 				"bl_awb_date": nowdate(),
 				"container_no": "CMAU 4471208",
-				"notify_party": "Ink Clothing Ltd, 14 Hatton Garden, London",
+				"notify_party": "TCW Trends Inc., Los Angeles, United States",
 				"conversion_rate": RATE,
 			}
 		)
@@ -1412,7 +1646,7 @@ def contractor_bills(s: Step) -> None:
 			pi.save()
 			pi.submit()
 		qty = sum(flt(r.fresh_qty) for r in run.items)
-		expected = 240 if process == "Cutting" else 240 - STITCH_REJECT
+		expected = TOTAL if process == "Cutting" else TOTAL - STITCH_REJECT
 		s.record(
 			f"Contractor Bill Run ({process}, {supplier})",
 			"Contractor Bill Run",
@@ -1458,16 +1692,58 @@ def order_trace(s: Step) -> None:
 	s.docs = {"summary": t["summary"], "notes": notes}
 
 
+def final_checks(s: Step) -> None:
+	"""Variant codes without digit suffixes, and the stock ledger value equal to the stock accounts in the GL."""
+	from velocity_ctp.item_attributes import suffixed_variant_values
+
+	bad = suffixed_variant_values()
+	stock_value = flt(
+		frappe.db.sql(
+			"select sum(stock_value_difference) from `tabStock Ledger Entry` where is_cancelled=0 and company=%s",
+			company(),
+		)[0][0],
+		2,
+	)
+	accounts = frappe.get_all(
+		"Account", filters={"company": company(), "account_type": "Stock", "is_group": 0}, pluck="name"
+	)
+	gl = flt(
+		frappe.db.sql(
+			"""select sum(debit) - sum(credit) from `tabGL Entry`
+			where is_cancelled=0 and company=%s and account in %s""",
+			(company(), tuple(accounts) or ("",)),
+		)[0][0],
+		2,
+	)
+	s.record(
+		"Final checks",
+		"Company",
+		company(),
+		"Administrator",
+		["Every item variant on the site", "Stock Ledger and General Ledger of the company"],
+		[
+			("No variant code ends in a digit-suffixed abbreviation", not bad),
+			(
+				f"GL stock accounts {gl:,.2f} = stock ledger value {stock_value:,.2f}",
+				abs(gl - stock_value) < 0.01,
+			),
+		],
+	)
+	s.docs = {"suffixed": bad, "stock_value": stock_value, "gl_stock": gl}
+
+
 STEPS = [
 	("cost_sheet", cost_sheet),
 	("garment_order", garment_order),
 	("sales_order", sales_order),
 	("job_map", job_map),
+	("sample_program", sample_program),
 	("material_plan", material_plan),
 	("approve_requests", approve_requests),
 	("purchase_orders", purchase_orders),
 	("service_orders", service_orders),
 	("receive_fabric", receive_fabric),
+	("import_bill", import_bill),
 	("receive_accessories", receive_accessories),
 	("shortfall_po", shortfall_po),
 	("purchase_invoices", purchase_invoices),
@@ -1481,6 +1757,7 @@ STEPS = [
 	("shipment", shipment),
 	("contractor_bills", contractor_bills),
 	("order_trace", order_trace),
+	("final_checks", final_checks),
 ]
 
 
@@ -1489,6 +1766,18 @@ STEPS = [
 # ----------------------------------------------------------------------------------------------
 
 FINDINGS = [
+	(
+		"Import Bill on the demo site: its Purchase Invoices for the forwarder and clearing agent were refused, "
+		"because Buying Settings require a Purchase Order for every invoice and service providers bill without one.",
+		'Import Bill now says so before submit and names the supplier; the standard Supplier setting "Allow Purchase '
+		'Invoice Creation Without Purchase Order" is ticked for the clearing agent and forwarder (or the charge can be '
+		"booked as a Journal Entry).",
+	),
+	(
+		"A failed demo seed or end-to-end step was committed half done (the runner committed in its finally block), "
+		"which left an Import Bill submitted without its vouchers.",
+		"The runners now roll back the failing step before committing; the broken Import Bill was cancelled.",
+	),
 	(
 		"Purchase-type Gate Inward was not linked to the Purchase Order, and the Purchase Receipt could not be "
 		"made from it, so Gate Inward -> GRN -> Purchase Bill was not connected.",
@@ -1518,6 +1807,7 @@ SCREENS = [
 	("sales-order", "Sales Order"),
 	("print-sales-order", "Proforma Invoice"),
 	("job-map", "Job Map with approvals"),
+	("sample-program", "Sample Program (PP approved)"),
 	("material-plan", "Material Plan"),
 	("material-request", "Material Request"),
 	("print-material-request", "Material Request print"),
@@ -1530,9 +1820,13 @@ SCREENS = [
 	("quality-inspection", "Quality Inspection (swing tags, 6 rejected)"),
 	("gate-inward", "Gate Inward (shortfall swing tags)"),
 	("print-gate-inward", "Gate Inward Slip"),
+	("import-bill", "Import Bill (landed cost)"),
+	("print-import-bill", "Import Bill print"),
 	("purchase-invoice", "Purchase Invoice"),
 	("accessory-allocation", "Accessory Allocation"),
 	("accessory-issue", "Accessory Issue"),
+	("cutting-order", "Cutting Order"),
+	("cutting-request", "Cutting Request (approved)"),
 	("fabric-issue", "Fabric Issue"),
 	("cutting-marker", "Cutting Marker"),
 	("cut-receive", "Cut Receive"),
@@ -1541,6 +1835,7 @@ SCREENS = [
 	("process-issue", "Process Issue to MS Garments (CMT)"),
 	("print-process-issue", "Process Challan"),
 	("process-receive", "Process Receive"),
+	("packing-issue", "Process Issue to Packing"),
 	("packing-list", "Packing List"),
 	("print-packing-list", "Packing List print"),
 	("delivery-note", "Delivery Note"),
@@ -1572,7 +1867,8 @@ def write_report() -> str:
 		f"Site: velocity-demo.local. Run on {nowdate()} by `velocity_ctp.demo.e2e.run`; written from its records.",
 		"",
 		f"Order **{go}**: {CUSTOMER}, style {STYLE}, buyer PO {BUYER_PO}, {CURRENCY} {QUOTED}/pc, "
-		"Khaki and Olive, S to XXL, 24 pcs each (240 pcs).",
+		"Rinse Blue and Black, waists 30 to 36 in inseams 30, 32 and 34, 10 pcs each (240 pcs); "
+		f"fabric {FABRIC[1]} imported from {FABRIC_SUPPLIER} with an Import Bill.",
 		"",
 		"Each step ran through the app's own code (the same functions the forms call) as the demo user of that "
 		"role; approvals were given by the approver roles. *Carried forward* is what came from the previous "

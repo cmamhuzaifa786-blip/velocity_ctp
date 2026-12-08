@@ -52,8 +52,17 @@ SUPPLIERS = {
 	"Raheel Brothers": "Local",
 	"Muhammad Kafil Cutting Contractor": "Services",
 	"MS Garments": "Services",
+	"Changzhou Denim Mills Co., Ltd": "Raw Material",
+	"Al-Rehman Clearing Agency": "Services",
+	"Seaways Freight Forwarders": "Services",
 }
 KAFIL, MS_GARMENTS = "Muhammad Kafil Cutting Contractor", "MS Garments"
+IMPORT_MILL, CLEARING_AGENT, FORWARDER = (
+	"Changzhou Denim Mills Co., Ltd",
+	"Al-Rehman Clearing Agency",
+	"Seaways Freight Forwarders",
+)
+FOREIGN_SUPPLIERS = {"Kqing Fashion Export Co., Ltd": "China", IMPORT_MILL: "China"}
 SIZE_SETS = {
 	"28-40": ["28", "30", "32", "34", "36", "38", "40"],
 	"28-34": ["28", "30", "32", "34"],
@@ -62,12 +71,15 @@ SIZE_SETS = {
 	"44-54": ["44", "46", "48", "50", "52", "54"],
 	"Kids S 8-10Y to XL 13-15Y": ["S 8-10Y", "M 10-12Y", "L 12-13Y", "XL 13-15Y"],
 }
+SIZE_SET_INSEAMS = {"28-40": ["30", "32", "34"]}  # jeans: every waist size in three leg lengths
+INSEAM_STYLES = {"SKINNY JEANS 5PKT"}
 # code, name, group, uom, batch, inspection before purchase
 ITEMS = [
 	("FAB-TWILL-1010", "10X10/70X40 Main Body Twill", "Fabric", "Meter", 1, 0),
 	("FAB-TWILL-PRT-24150", "24X150/76X60 2/1 Twill Printed", "Fabric", "Meter", 1, 0),
 	("FAB-DENIM-DYED", "Denim Dyed Main Body", "Fabric", "Meter", 1, 0),
 	("FAB-CAMO-Z-TWILL", "3X8/64X45 Printed Camo 3/1 Z Twill", "Fabric", "Meter", 1, 0),
+	("FAB-DENIM-STRETCH", "Stretch Denim 11 oz (imported)", "Fabric", "Meter", 1, 0),
 	("ACC-METAL-BUTTON", "Metal Button", "Accessories & Trims", "Nos", 0, 0),
 	("ACC-WAIST-TAG", "Waist Tag", "Accessories & Trims", "Nos", 0, 0),
 	("ACC-MAIN-SIZE-LABEL", "Main + Size Label", "Accessories & Trims", "Nos", 0, 0),
@@ -156,15 +168,27 @@ USERS = [
 	(
 		"po.approver.l2",
 		"Tariq Mehmood",
-		["Velocity PO Approver L2", "Purchase Manager", "Purchase User", "Accounts User"],
-		"PO Approver L2",
+		[
+			"Velocity PO Approver L2",
+			"Purchase Manager",
+			"Purchase User",
+			"Accounts User",
+			"Velocity Accounts Approver",
+		],
+		"PO Approver L2 and Bank Advice Approver",
 	),
 	("cutting.supervisor", "Imran Ali", ["Velocity Cutting", "Stock User"], "Cutting Supervisor"),
 	(
 		"production.supervisor",
 		"Shahid Hussain",
-		["Velocity Production", "Stock User", "Velocity Gate Approver", "Velocity Gate"],
-		"Production Supervisor and Gate Approver",
+		[
+			"Velocity Production",
+			"Stock User",
+			"Velocity Gate Approver",
+			"Velocity Gate",
+			"Velocity Cutting Approver",
+		],
+		"Production Supervisor, Gate Approver and Cutting Approver",
 	),
 	(
 		"store.keeper",
@@ -172,12 +196,18 @@ USERS = [
 		["Stock User", "Quality Manager", "Purchase User", "Velocity Gate"],
 		"Store Keeper and Gate",
 	),
-	("accounts.officer", "Sana Javed", ["Accounts User", "Sales User", "Stock User"], "Accounts"),
+	("accounts.officer", "Sana Javed", ["Accounts User", "Sales User", "Stock User"], "Accounts and Imports"),
 ]
 
 
 def email(local: str) -> str:
 	return f"{local}@{MAIL}"
+
+
+def size_inseam(key: str) -> tuple[str, str | None]:
+	"""Order line key "32/30" (waist/inseam) or "M" -> (size, inseam)."""
+	size, _sep, inseam = key.partition("/")
+	return size, inseam or None
 
 
 MIRZA, COSTING, COSTING_APPROVER = (
@@ -260,9 +290,22 @@ ORDERS = {
 		ordered=8,
 		ship=10,
 		excess=0,
+		# waist/inseam: inseam 32 is half of each waist size, 30 and 34 a quarter each
 		lines={
-			"Rinse Blue": {"28": 80, "30": 80, "32": 80, "34": 70, "36": 70, "38": 60, "40": 60},
-			"Black": {"28": 80, "30": 80, "32": 80, "34": 70, "36": 70, "38": 60, "40": 60},
+			colour: {
+				f"{waist}/{inseam}": qty * share // 4
+				for waist, qty in (
+					("28", 80),
+					("30", 80),
+					("32", 80),
+					("34", 72),
+					("36", 72),
+					("38", 60),
+					("40", 60),
+				)
+				for inseam, share in (("30", 1), ("32", 2), ("34", 1))
+			}
+			for colour in ("Rinse Blue", "Black")
 		},
 	),
 	"O7": dict(
@@ -351,6 +394,9 @@ def run(dry_run: bool = False) -> None:
 	try:
 		seed.run()
 		write_data_map()
+	except Exception:
+		frappe.db.rollback()  # drop the failing step only: every finished step is already committed
+		raise
 	finally:
 		frappe.set_user("Administrator")
 		if dry_run:
@@ -471,7 +517,7 @@ def setup_masters() -> str:
 					"supplier_name": name,
 					"supplier_group": group,
 					"supplier_type": "Company",
-					"country": "China" if "Kqing" in name else "Pakistan",
+					"country": FOREIGN_SUPPLIERS.get(name, "Pakistan"),
 				}
 			).insert()
 	if not frappe.db.exists("Sales Partner", "Ink Clothing"):
@@ -491,6 +537,9 @@ def setup_masters() -> str:
 					"size_set_name": name,
 					"is_active": 1,
 					"sizes": [{"size": s, "sequence": i} for i, s in enumerate(sizes, 1)],
+					"inseams": [
+						{"inseam": x, "sequence": i} for i, x in enumerate(SIZE_SET_INSEAMS.get(name, []), 1)
+					],
 				}
 			).insert()
 	for code, name, group, uom, batch, inspection in ITEMS:
@@ -542,7 +591,8 @@ def setup_masters() -> str:
 	settings = frappe.get_single("Velocity Settings")
 	if not any(r.department == dept for r in settings.department_cost_centers):
 		settings.append("department_cost_centers", {"department": dept, "cost_center": cc})
-		settings.save()
+	settings.packing_as_process = 1  # the demo packs as a process: Finishing -> Packing -> Packing List
+	settings.save()
 	return "ok"
 
 
@@ -596,6 +646,11 @@ def setup_users() -> list[str]:
 			from frappe.utils.password import update_password
 
 			update_password(address, PASSWORD)
+		else:
+			user = frappe.get_doc("User", address)
+			missing = [r for r in roles if r not in {x.role for x in user.roles}]
+			if missing:
+				user.add_roles(*missing)
 		frappe.db.set_value("User", address, {"thread_notify": 0, "send_me_a_copy": 0}, update_modified=False)
 	return [email(u[0]) for u in USERS]
 
@@ -630,6 +685,7 @@ def setup_styles() -> list[str]:
 					"wash_type": wash,
 					"gender": "Kids" if "Kids" in size_set else None,
 					"season": "SS27",
+					"has_inseam": 1 if style_no in INSEAM_STYLES else 0,
 					"colours": [{"colour": c} for c in colours],
 				}
 			).insert()
@@ -800,9 +856,15 @@ def setup_orders() -> dict:
 					"cost_sheet": sheets[o["style"]],
 					"destination": None,
 					"items": [
-						{"colour": c, "size": s, "order_qty": q, "rate": order_rate(o)}
+						{
+							"colour": c,
+							"size": size_inseam(k)[0],
+							"inseam": size_inseam(k)[1],
+							"order_qty": q,
+							"rate": order_rate(o),
+						}
 						for c, sizes in o["lines"].items()
-						for s, q in sizes.items()
+						for k, q in sizes.items()
 					],
 					"colour_map": [
 						{"order_colour": oc, "cut_colour": cc}
@@ -853,6 +915,8 @@ def timeline() -> list[tuple]:
 		(17, "o8_finish_issue", lambda: issue("O8", "Finishing", 17)),
 		(17, "o8_accessories", lambda: accessory_issue("O8", 17)),
 		(14, "o8_finish_receive", lambda: receive("O8", "Finishing", 14)),
+		(13, "o8_pack_issue", lambda: issue("O8", "Packing", 13)),
+		(12, "o8_pack_receive", lambda: receive("O8", "Packing", 12)),
 		(12, "o8_pack", lambda: pack("O8", 12)),
 		(3, "o8_ship", ship_o8),
 		# O2: TCW WHIPLASH WALK, packed, ready to ship
@@ -864,6 +928,8 @@ def timeline() -> list[tuple]:
 		(10, "o2_finish_issue", lambda: issue("O2", "Finishing", 10)),
 		(9, "o2_accessories", lambda: accessory_issue("O2", 9)),
 		(6, "o2_finish_receive", lambda: receive("O2", "Finishing", 6)),
+		(4, "o2_pack_issue", lambda: issue("O2", "Packing", 4)),
+		(3, "o2_pack_receive", lambda: receive("O2", "Packing", 3)),
 		(3, "o2_pack_1", lambda: pack("O2", 3, colours=["Dark Indigo"])),
 		(1, "o2_pack_2", lambda: pack("O2", 1, colours=["Mid Blue"])),
 		# O3: Hoodrich, ordered Washed Black, cut Black; in washing, one bundle converted
@@ -902,6 +968,13 @@ def timeline() -> list[tuple]:
 		(0, "sample_gate_pass", sample_gate_pass),
 		(2, "open_sales_orders", open_sales_orders),
 		(1, "o6_material_plan", lambda: material_plan("O6", 1)),
+		# Imported denim: LC, GD and landed cost (Import Bill)
+		(22, "import_fabric_po", import_fabric_po),
+		(18, "import_fabric_receive", import_fabric_receive),
+		(15, "import_bill", import_bill),
+		# Samples, and a bank advice waiting for approval
+		(0, "sample_programs", sample_programs),
+		(0, "bank_advice", bank_advice),
 	]
 	return t
 
@@ -1221,7 +1294,7 @@ def material_plan(key: str, day: int) -> str:
 						"placement": "Body",
 						"fabric_item": item,
 						"consumption_per_pc": per_pc,
-						"wastage_percent": 3,
+						"wastage_percent": 5,  # covers the marker end loss, so the Cutting Request covers the issues
 					}
 				],
 				"accessories": [
@@ -1293,19 +1366,59 @@ def free_batch(item: str, need: float) -> str:
 	frappe.throw(f"No lot of {item} has {need} m in the Fabric Store.")
 
 
+def cutting_order(key: str, contractor: str | None, day: int) -> tuple[str, str]:
+	"""Cutting Order for every line of the order's Job Map, and its Cutting Request (fabric from the Material
+	Plan) sent by the cutting supervisor and approved by the cutting approver."""
+	from velocity_ctp.velocity_ctp.doctype.cutting_order.cutting_order import get_lines, make_cutting_request
+
+	jm = job_map(key)
+	with as_user(CUTTER):
+		co = frappe.get_doc(
+			{
+				"doctype": "Cutting Order",
+				"job_map": jm,
+				"planned_date": days_ago(day),
+				"cutting_type": "Contractor" if contractor else "In-house",
+				"cutting_party": contractor,
+				"service_order": get("service_orders")["kafil"] if contractor == KAFIL else None,
+				"items": get_lines(jm),
+			}
+		).insert()
+		co.submit()
+		mr = frappe.get_doc("Material Request", make_cutting_request(co.name))
+		mr.transaction_date = days_ago(day + 2)
+		mr.schedule_date = days_ago(day + 1)
+		for row in mr.items:
+			row.schedule_date = mr.schedule_date
+		mr.save()
+		workflow("Material Request", mr.name, "Submit for Approval")
+	with as_user(PRODUCTION):
+		workflow("Material Request", mr.name, "Approve")
+	return co.name, mr.name
+
+
+def requested_open(mr: str, item: str) -> float:
+	row = frappe.db.get_value(
+		"Material Request Item", {"parent": mr, "item_code": item}, ["stock_qty", "ordered_qty"], as_dict=True
+	)
+	return flt(flt(row.stock_qty) - flt(row.ordered_qty), 3) if row else 0.0
+
+
 def cut(
 	key: str, contractor: str | None, day: int, colours: list | None = None, plan_other: list | None = None
 ) -> dict:
-	"""Fabric issue, one marker per colour (ratio 1 per size) and the Cut Receive of the given colours."""
+	"""Cutting Order and approved Cutting Request, then per colour a Fabric Issue against the request and a
+	marker (ratio 1 per size), and the Cut Receive of the given colours."""
 	o = ORDERS[key]
 	item, per_pc = STYLE_FABRIC[o["style"]]
 	jm, go = job_map(key), order(key)
+	co, mr = cutting_order(key, contractor, day + 1)
 	markers = []
 	for colour in list(o["lines"]):
 		sizes = o["lines"][colour]
 		plies = max(sizes.values())
 		length = round(len(sizes) * per_pc, 2)
-		need = round(length * plies * 1.02 + 0.5, 1)
+		need = min(round(length * plies * 1.02 + 0.5, 1), requested_open(mr, item))
 		batch = free_batch(item, need)
 		with as_user(CUTTER):
 			fi = frappe.get_doc(
@@ -1313,6 +1426,7 @@ def cut(
 					"doctype": "Fabric Issue",
 					"issue_type": "Issue",
 					"job_map": jm,
+					"material_request": mr,
 					"cutting_party": contractor,
 					"posting_date": days_ago(day + 1),
 					"items": [
@@ -1330,6 +1444,7 @@ def cut(
 				{
 					"doctype": "Cutting Marker",
 					"job_map": jm,
+					"cutting_order": co,
 					"garment_order": go,
 					"colour": colour,
 					"fabric_item": item,
@@ -1339,7 +1454,9 @@ def cut(
 					"no_of_plies": plies,
 					"end_loss_percent": 2,
 					"marker_efficiency": 86.5,
-					"size_ratio": [{"size": s, "ratio": 1} for s in sizes],
+					"size_ratio": [
+						{"size": size_inseam(k)[0], "inseam": size_inseam(k)[1], "ratio": 1} for k in sizes
+					],
 				}
 			).insert()
 			mk.submit()
@@ -1350,6 +1467,7 @@ def cut(
 			{
 				"doctype": "Cut Receive",
 				"job_map": jm,
+				"cutting_order": co,
 				"cutting_party": contractor,
 				"posting_date": days_ago(day),
 				"service_order": get("service_orders")["kafil"] if contractor == KAFIL else None,
@@ -1359,13 +1477,19 @@ def cut(
 		cr.sync_from_markers()
 		for p in cr.pieces:
 			colour = next(c for c, m in markers if m == p.cutting_marker)
-			p.cut_qty = o["lines"][colour].get(p.size, 0)
-			p.rejected_qty = 1 if (p.size == list(o["lines"][colour])[-1] and p.cut_qty > 50) else 0
+			line = f"{p.size}/{p.inseam}" if p.get("inseam") else p.size
+			p.cut_qty = o["lines"][colour].get(line, 0)
+			p.rejected_qty = 1 if (line == list(o["lines"][colour])[-1] and p.cut_qty > 50) else 0
 		for f in cr.fabric:
 			f.used_qty = round(flt(f.required_qty) * 0.985, 1)
 		cr.insert()
 		cr.submit()
-	return {"markers": [m for _c, m in markers], "cut_receive": cr.name}
+	return {
+		"cutting_order": co,
+		"cutting_request": mr,
+		"markers": [m for _c, m in markers],
+		"cut_receive": cr.name,
+	}
 
 
 def bundles_of(key: str, status: tuple = ("In Cutting", "Received", "Issued")) -> list[frappe._dict]:
@@ -1502,6 +1626,7 @@ def pack(key: str, day: int, colours: list | None = None) -> str:
 					"carton_to": carton + full - 1,
 					"colour": line["colour"],
 					"size": line["size"],
+					"inseam": line.get("inseam"),
 					"pcs_per_carton": 24,
 				}
 			)
@@ -1513,6 +1638,7 @@ def pack(key: str, day: int, colours: list | None = None) -> str:
 					"carton_to": carton,
 					"colour": line["colour"],
 					"size": line["size"],
+					"inseam": line.get("inseam"),
 					"pcs_per_carton": rest,
 				}
 			)
@@ -1835,6 +1961,240 @@ def sample_gate_pass() -> str:
 
 
 # ----------------------------------------------------------------------------------------------
+# Import (LC denim from China), samples, bank advice
+# ----------------------------------------------------------------------------------------------
+
+IMPORT_LOT = ("CZ-DD-0918", "Indigo 4", 1200)
+IMPORT_RATE = 640
+IMPORT_CHARGES = [
+	# charge, amount (PKR), paid to, party invoice no.
+	("Customs Duty", 76800, CLEARING_AGENT, None),
+	("Additional Customs Duty", 15360, CLEARING_AGENT, None),
+	("Sales Tax", 155520, CLEARING_AGENT, None),
+	("Freight", 42000, FORWARDER, "SFF-26-3301"),
+	("Insurance", 3800, FORWARDER, "SFF-26-3301"),
+	("Clearing & Forwarding", 18500, CLEARING_AGENT, "ARC-1182"),
+	("Port Charges", 9600, CLEARING_AGENT, "ARC-1182"),
+	("Bank Charges", 6200, CLEARING_AGENT, "ARC-1182"),
+]
+
+
+def import_fabric_po() -> str:
+	return make_po(
+		IMPORT_MILL,
+		"Fabric",
+		[
+			{
+				"item_code": "FAB-DENIM-DYED",
+				"qty": IMPORT_LOT[2],
+				"rate": IMPORT_RATE,
+				"warehouse": wh("Fabric Store"),
+			}
+		],
+		22,
+		schedule_in=4,
+	)
+
+
+def import_fabric_receive() -> str:
+	def lot(pr):
+		pr.items[0].supplier_lot_no, pr.items[0].shade = IMPORT_LOT[0], IMPORT_LOT[1]
+
+	return receipt(get("import_fabric_po"), 18, "CZ-CI-26118", lot)
+
+
+def import_bill() -> dict:
+	for party in (CLEARING_AGENT, FORWARDER):  # service providers bill without a Purchase Order
+		frappe.db.set_value("Supplier", party, "allow_purchase_invoice_creation_without_purchase_order", 1)
+	with as_user(ACCOUNTS):
+		bill = frappe.get_doc(
+			{
+				"doctype": "Import Bill",
+				"supplier": IMPORT_MILL,
+				"posting_date": days_ago(15),
+				"lc_no": "LC-MCB-2611-0457",
+				"gd_no": "KAPE-HC-118204",
+				"gd_date": days_ago(16),
+				"bl_awb_no": "COSU 6301184420",
+				"port": "Karachi (KICT)",
+				"purchase_receipts": [{"purchase_receipt": get("import_fabric_receive")}],
+				"charges": [
+					{"charge_type": c, "amount": a, "party": p, "bill_no": b} for c, a, p, b in IMPORT_CHARGES
+				],
+			}
+		).insert()
+		bill.submit()
+	return {
+		"import_bill": bill.name,
+		"landed_cost_voucher": bill.landed_cost_voucher,
+		"journal_entry": bill.journal_entry,
+	}
+
+
+def sample_programs() -> dict:
+	"""O6 fit approved and its size set overdue; O1's PP sample sent to the buyer (waiting for approval)."""
+	result = {}
+	plan = [
+		# key, order, sample type, required (days from today), status, item
+		(
+			"o6_fit",
+			"O6",
+			"Fit",
+			-12,
+			"Approved",
+			{"colour": "Rinse Blue", "size": "32", "inseam": "32", "qty": 2},
+		),
+		("o6_size_set", "O6", "Size Set", -2, "In Progress", None),
+		("o1_pp", "O1", "PP", 3, "Sent", {"colour": "Camo Green", "size": "10", "qty": 2}),
+	]
+	for name, key, sample_type, due, status, item in plan:
+		o = ORDERS[key]
+		items = (
+			[item]
+			if item
+			else [
+				{"colour": "Black", "size": size, "inseam": "32", "qty": 1}
+				for size in ("28", "32", "36", "40")
+			]
+		)
+		with as_user(MIRZA):
+			sp = frappe.get_doc(
+				{
+					"doctype": "Sample Program",
+					"customer": o["customer"],
+					"style": o["style"],
+					"garment_order": order(key),
+					"sample_type": sample_type,
+					"required_date": days_ahead(due) if due >= 0 else days_ago(-due),
+					"made_by": "In-house",
+					"items": items,
+				}
+			).insert()
+			sp.submit()
+			if status != "Requested":
+				sp.reload()
+				sp.status = "In Progress"
+				sp.save()
+			if status in ("Sent", "Approved"):
+				sp.reload()
+				sp.update(
+					{
+						"status": "Sent",
+						"sent_date": days_ago(9) if status == "Approved" else nowdate(),
+						"courier": "DHL Express",
+						"awb_no": "4471229018" if key == "O1" else "4471228751",
+					}
+				)
+				sp.save()
+			if status == "Approved":
+				sp.reload()
+				sp.update({"status": "Approved", "buyer_comments": "Fit approved; keep the rise as sampled."})
+				sp.save()
+		result[name] = sp.name
+	return result
+
+
+def iban(bank: str, account: str) -> str:
+	"""Pakistani IBAN (PKkk + 4-letter bank code + 16 digits) with valid check digits."""
+	bban = bank + account.rjust(16, "0")
+	digits = int("".join(str(int(c, 36)) for c in bban + "PK00"))
+	return f"PK{98 - digits % 97:02d}{bban}"
+
+
+def bank_advice() -> dict:
+	"""Company bank account, supplier bank accounts, two draft supplier payments and a Bank Advice that waits
+	for the accounts approver."""
+	from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
+
+	for bank in ("Meezan Bank", "Habib Bank Limited"):
+		if not frappe.db.exists("Bank", bank):
+			frappe.get_doc({"doctype": "Bank", "bank_name": bank}).insert()
+	group = frappe.db.get_value(
+		"Account", {"company": company(), "account_name": "Bank Accounts", "is_group": 1}
+	)
+	gl = frappe.db.get_value("Account", {"company": company(), "account_name": "Meezan Bank Current"})
+	if not gl:
+		gl = (
+			frappe.get_doc(
+				{
+					"doctype": "Account",
+					"account_name": "Meezan Bank Current",
+					"parent_account": group,
+					"company": company(),
+					"account_type": "Bank",
+				}
+			)
+			.insert()
+			.name
+		)
+	ours = frappe.db.get_value("Bank Account", {"account": gl, "is_company_account": 1})
+	if not ours:
+		ours = (
+			frappe.get_doc(
+				{
+					"doctype": "Bank Account",
+					"account_name": "Meezan Current",
+					"bank": "Meezan Bank",
+					"account": gl,
+					"company": company(),
+					"is_company_account": 1,
+					"is_default": 1,
+					"bank_account_no": "0101-0103457712",
+				}
+			)
+			.insert()
+			.name
+		)
+	for supplier, bank, code, number in (
+		("Combine Textile", "Habib Bank Limited", "HABB", "0011227900481203"),
+		(KAFIL, "Meezan Bank", "MEZN", "0101000287341190"),
+	):
+		if not frappe.db.exists("Bank Account", {"party_type": "Supplier", "party": supplier}):
+			frappe.get_doc(
+				{
+					"doctype": "Bank Account",
+					"account_name": f"{supplier[:20]} Current",
+					"bank": bank,
+					"party_type": "Supplier",
+					"party": supplier,
+					"is_default": 1,
+					"iban": iban(code, number),
+				}
+			).insert()
+	payments = []
+	for invoice, ref in (
+		(get("bill_suppliers")[0], "IBFT-261201"),
+		(get("contractor_bills")[KAFIL]["invoice"], "IBFT-261202"),
+	):
+		with as_user(ACCOUNTS):
+			pe = get_payment_entry("Purchase Invoice", invoice)
+			pe.update(
+				{
+					"posting_date": nowdate(),
+					"paid_from": gl,
+					"bank_account": ours,
+					"reference_no": ref,
+					"reference_date": nowdate(),
+				}
+			)
+			pe.insert()  # draft: paid once the bank confirms the transfer
+		payments.append(pe.name)
+	from velocity_ctp.velocity_ctp.doctype.bank_advice.bank_advice import get_payments
+
+	with as_user(ACCOUNTS):
+		advice = frappe.get_doc(
+			{
+				"doctype": "Bank Advice",
+				"bank_account": ours,
+				"advice_date": nowdate(),
+				"items": [{"payment_entry": r["payment_entry"]} for r in get_payments(ours, company())],
+			}
+		).insert()
+		workflow("Bank Advice", advice.name, "Submit for Approval")  # waits for the accounts approver
+	return {"bank_account": ours, "payments": payments, "bank_advice": advice.name}
+
+
+# ----------------------------------------------------------------------------------------------
 # Demo data map
 # ----------------------------------------------------------------------------------------------
 
@@ -1870,16 +2230,20 @@ def write_data_map() -> str:
 		"|---|---|---|---|---|---|---|---|",
 	]
 	stage = {
-		"O1": "Approvals: waiting for PP sample; material shortfall; requisition pending approval; fabric PO pending 2nd approval",
-		"O2": "Cut, stitched, washed, finished and packed in cartons; ships in 5 days (Ready to Ship)",
+		"O1": "Approvals: PP sample sent to the buyer (Sample Program), waiting; material shortfall; requisition pending approval; fabric PO pending 2nd approval",
+		"O2": "Cut, stitched, washed, finished, through Packing and packed in cartons; ships in 5 days (Ready to Ship)",
 		"O3": "Ordered Washed Black, cut Black; stitched; at washing (8+ days), one bundle already washed into Washed Black",
 		"O4": "At MS Garments for CMT stitching (issued 10, 6 and 2 days ago); part received with rejections, 2 repair pieces pending",
-		"O5": "OK to Cut; Navy cut today, Sand marker planned",
-		"O6": "Approvals pending (fit only), ships in 10 days: At risk; margin below target (Margin Watch)",
+		"O5": "OK to Cut; Cutting Order Partly Cut: Navy cut today, Sand marker planned",
+		"O6": "Jeans by waist and inseam (28-40 x 30/32/34); fit approved, size set sample overdue; ships in 10 days: At risk; margin below target (Margin Watch)",
 		"O7": "Ship date passed (overdue); at finishing, not packed",
 		"O8": "Fully shipped and invoiced: export Commercial Invoice in USD with agent commission (Ink Clothing)",
 	}
-	plans = {**(get("material_plans") or {}), "O1": (get("o1_material_plan") or {}).get("material_plan")}
+	plans = {
+		**(get("material_plans") or {}),
+		"O1": (get("o1_material_plan") or {}).get("material_plan"),
+		"O6": get("o6_material_plan"),
+	}
 	for key, o in ORDERS.items():
 		go = orders.get(key)
 		qty = sum(sum(s.values()) for s in o["lines"].values())
@@ -1920,6 +2284,13 @@ def write_data_map() -> str:
 		f"| Service orders | Purchase Order {(get('service_orders') or {}).get('kafil')} (Kafil cutting) and {(get('service_orders') or {}).get('ms_garments')} (MS Garments CMT) |",
 		f"| Chemicals issue to Washing | Department Issue {get('chemicals_to_washing')} |",
 		f"| Ready to ship | Packing Lists {get('o2_pack_1')} and {get('o2_pack_2')} of {orders.get('O2')} |",
+		f"| Inseam (waist x inseam matrix) | Garment Order {orders.get('O6')} (SKINNY JEANS 5PKT, variants like SKINNY JEANS 5PKT-BLA-32-30) |",
+		f"| Cutting Order and Cutting Request | Cutting Order {(get('o5_cut_today') or {}).get('cutting_order')} (Partly Cut) and its request {(get('o5_cut_today') or {}).get('cutting_request')}; Cutting Order {(get('o2_cut') or {}).get('cutting_order')} (Cut) |",
+		f"| Packing as a process | Process Issue {get('o2_pack_issue')} and Process Receive {get('o2_pack_receive')} (Packing), then the Packing Lists |",
+		f"| Sample Programs | {', '.join((get('sample_programs') or {}).values())} (O6 fit approved, O6 size set overdue, O1 PP sent); Sample Status report |",
+		f"| Import Bill (LC, GD, landed cost) | Import Bill {(get('import_bill') or {}).get('import_bill')}: Landed Cost Voucher {(get('import_bill') or {}).get('landed_cost_voucher')}, duties Journal Entry {(get('import_bill') or {}).get('journal_entry')} |",
+		f"| Bank Advice (pending approval) | Bank Advice {(get('bank_advice') or {}).get('bank_advice')}: approve as Tariq Mehmood (not Sana Javed, who made it) |",
+		"| Move Stock | Velocity workspace: Move Stock (Stock Entry, Material Transfer) |",
 		"",
 		"## Bundles to scan live",
 		"",

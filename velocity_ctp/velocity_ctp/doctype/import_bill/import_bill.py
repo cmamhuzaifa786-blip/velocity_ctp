@@ -144,6 +144,24 @@ class ImportBill(Document):
 				self.total_input_tax += flt(row.amount)
 		if not self.total_landed_cost:
 			frappe.throw(_("Add at least one charge that goes to stock value."))
+		self.validate_invoice_parties()
+
+	def validate_invoice_parties(self):
+		"""Charges booked as a Purchase Invoice have no Purchase Order. When Buying Settings require one, the
+		party must allow invoices without a PO (standard Supplier setting)."""
+		if frappe.db.get_single_value("Buying Settings", "po_required") != "Yes":
+			return
+		for party in sorted({r.party for r in self.charges if r.book_as == "Purchase Invoice"}):
+			if not frappe.db.get_value(
+				"Supplier", party, "allow_purchase_invoice_creation_without_purchase_order"
+			):
+				frappe.throw(
+					_(
+						"Buying Settings require a Purchase Order for every Purchase Invoice. Tick Allow Purchase "
+						"Invoice Creation Without Purchase Order on Supplier {0}, or book its charges as a Journal Entry."
+					).format(frappe.bold(party)),
+					title=_("Purchase Order Required"),
+				)
 
 	# ------------------------------------------------------------------
 	# Vouchers

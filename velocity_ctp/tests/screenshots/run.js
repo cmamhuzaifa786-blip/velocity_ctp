@@ -300,6 +300,27 @@ async function main() {
 			const params = new URLSearchParams({ doctype: "Purchase Order", name: info[field], format: "Velocity Purchase Order", ...LH });
 			pages.push({ key, url: `/printview?${params}`, ready: ".vt-doc", print: true });
 		}
+		// Client workflow: samples, cutting orders and requests, packing as a process, imports, bank advice
+		const client = [
+			// [info field, route slug, ready selector, screenshot key, print format]
+			["sample_program", "sample-program", '[data-fieldname="items"] .grid-body', null, null],
+			["cutting_order", "cutting-order", '[data-fieldname="items"] .grid-body', null, null],
+			["cutting_request", "material-request", '[data-fieldname="items"] .grid-body', "cutting-request", null],
+			["packing_issue", "process-issue", '[data-fieldname="bundles"] .grid-body', "packing-issue", null],
+			["import_bill", "import-bill", '[data-fieldname="charges"] .grid-body', null, "Import Bill"],
+			["bank_advice", "bank-advice", '[data-fieldname="items"] .grid-body', null, "Bank Advice"],
+		];
+		for (const [field, slug, ready, key, format] of client) {
+			if (!info[field]) {
+				console.log(`No ${field.replace(/_/g, " ")} found: skipping it.`);
+				continue;
+			}
+			pages.push({ key: key || slug, url: route(slug, info[field]), ready });
+			if (format) {
+				const params = new URLSearchParams({ doctype: format, name: info[field], format, ...LH });
+				pages.push({ key: `print-${key || slug}`, url: `/printview?${params}`, ready: ".vt-doc", print: true });
+			}
+		}
 		pages.push({ key: "material-request-list", url: "/desk/material-request", ready: ".list-row-container, .no-result" });
 		pages.push({ key: "purchase-order-list", url: "/desk/purchase-order", ready: ".list-row-container, .no-result" });
 		for (const report of ["PO Status", "GRN Register", "Job Accessory Balance", "Supplier Performance"]) {

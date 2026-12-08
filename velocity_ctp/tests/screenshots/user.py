@@ -92,6 +92,13 @@ def create() -> dict:
 		or _latest("Gate Outward", {"docstatus": 1}),
 		"gate_inward": _latest("Gate Inward", {"docstatus": 1}),
 		"purchase_gate_inward": _latest("Gate Inward", {"docstatus": 1, "gate_pass_type": "Purchase"}),
+		# Client workflow
+		"sample_program": _latest("Sample Program", {"docstatus": 1}),
+		"cutting_order": _latest("Cutting Order", {"docstatus": 1}),
+		"cutting_request": _latest("Material Request", {"cutting_order": ("is", "set")}),
+		"packing_issue": _latest("Process Issue", {"docstatus": 1, "production_process": "Packing"}),
+		"import_bill": _latest("Import Bill", {"docstatus": 1}),
+		"bank_advice": _latest("Bank Advice", {}),
 	}
 	if os.environ.get("E2E"):
 		info.update(_e2e_records())
@@ -136,6 +143,11 @@ def _e2e_records() -> dict:
 		"gate_outward": d("shipment").get("gate_outward"),
 		"sales_invoice": d("shipment").get("sales_invoice"),
 		"contractor_bill_run": (d("contractor_bills").get("Stitching") or {}).get("bill_run"),
+		"sample_program": d("sample_program").get("sample_program"),
+		"cutting_order": d("cutting").get("cutting_order"),
+		"cutting_request": d("cutting").get("cutting_request"),
+		"packing_issue": d("packing").get("packing_issue"),
+		"import_bill": d("import_bill").get("import_bill"),
 	}
 	not_in_flow = {"draft_garment_order": None, "pending_purchase_order": None, "department_issue": None}
 	return {**not_in_flow, **{k: v for k, v in values.items() if v}}

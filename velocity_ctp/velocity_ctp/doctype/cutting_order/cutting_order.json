@@ -18,6 +18,7 @@
   "cutting_request",
   "section_lines",
   "items",
+  "section_totals",
   "total_qty",
   "column_break_2",
   "total_cut_qty",
@@ -122,6 +123,10 @@
    "reqd": 1
   },
   {
+   "fieldname": "section_totals",
+   "fieldtype": "Section Break"
+  },
+  {
    "fieldname": "total_qty",
    "fieldtype": "Int",
    "label": "Total to Cut",
@@ -178,7 +183,7 @@
    "group": "Fabric"
   }
  ],
- "modified": "2026-12-08 11:00:00.000000",
+ "modified": "2026-12-09 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "Velocity CTP",
  "name": "Cutting Order",
