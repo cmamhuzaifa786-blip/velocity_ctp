@@ -14,6 +14,8 @@ Settings:
   - Purchase Receipt Required for Purchase Invoice = Yes
   - Maintain Same Rate Throughout the Purchase Cycle = on, action Stop,
     role allowed to override the stop: Velocity PO Approver L2
+  - Bill for Rejected Quantity in Purchase Invoice = off: goods rejected at the incoming inspection go
+    back to the supplier, so the Purchase Invoice made from the receipt bills the accepted quantity only
 - Stock Settings
   - Over Delivery/Receipt Allowance = 2 %, role allowed to over-receive: Stock Manager
 - Accounts Settings
@@ -38,6 +40,12 @@ RECOMMENDED: tuple[tuple[str, str, object, str], ...] = (
 		"role_to_override_stop_action",
 		PO_APPROVER_L2_ROLE,
 		"Role allowed to override the stop",
+	),
+	(
+		"Buying Settings",
+		"bill_for_rejected_quantity_in_purchase_invoice",
+		0,
+		"Bill for Rejected Quantity in Purchase Invoice",
 	),
 	("Stock Settings", "over_delivery_receipt_allowance", 2.0, "Over Delivery/Receipt Allowance (%)"),
 	(
