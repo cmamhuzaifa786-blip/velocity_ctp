@@ -11,6 +11,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import cint, flt
 
+from velocity_ctp.cutting import shade
 from velocity_ctp.production import flow, stock
 from velocity_ctp.setup.install import get_default_company
 from velocity_ctp.velocity_ctp.doctype.style.style import size_label, variant_key
@@ -95,6 +96,24 @@ class PackingList(Document):
 		self.validate_cartons()
 		self.validate_sales_order_items()
 		self.validate_available()
+		self.set_shades()
+
+	def set_shades(self) -> None:
+		"""Shade per carton row (bundles in pick order) and a warning for cartons that mix shades."""
+		if self.docstatus != 0:
+			return
+		warnings = shade.carton_shades(
+			self.cartons, shade.pick_order(finished_bundles(self.garment_order)), key_of
+		)
+		self.flags.mixed_shades = warnings
+		if warnings:
+			frappe.msgprint(
+				"<br>".join(warnings)
+				+ "<br>"
+				+ _("Change the cartons or pieces per carton to keep shades apart."),
+				title=_("Cartons with Mixed Shades"),
+				indicator="orange",
+			)
 
 	def validate_sales_order_items(self) -> None:
 		"""Every packed variant must be on the order's Sales Order (when there is one), so it can be delivered."""
@@ -205,7 +224,7 @@ class PackingList(Document):
 		left_before = packing_cost.pieces_left_to_pack(self.garment_order)
 		transfers = []
 		self.set("packed_bundles", [])
-		for b in finished_bundles(self.garment_order):
+		for b in shade.pick_order(finished_bundles(self.garment_order)):  # same order as the carton shades
 			key = key_of(b.colour, b.size, b.inseam)
 			take = min(need.get(key, 0), cint(b.qty) - cint(b.packed_qty))
 			if take <= 0:
@@ -221,6 +240,7 @@ class PackingList(Document):
 					"inseam": b.inseam,
 					"qty": take,
 					"item_code": b.item_code,
+					"shade": b.shade or None,
 					"before_packed_qty": cint(bundle.packed_qty),
 					"before_status": bundle.status,
 				},
@@ -244,6 +264,8 @@ class PackingList(Document):
 			)
 		for row in self.packed_bundles:
 			row.db_insert()
+		if self.flags.mixed_shades:
+			self.add_comment("Comment", _("Mixed shades: {0}").format("<br>".join(self.flags.mixed_shades)))
 		remarks = _("Packing List {0}").format(self.name)
 		accessories = packing_cost.consumption(
 			self.garment_order, sum(cint(t["qty"]) for t in transfers), left_before, exclude=self.name

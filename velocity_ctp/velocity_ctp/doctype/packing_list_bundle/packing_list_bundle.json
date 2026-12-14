@@ -11,6 +11,7 @@
   "inseam",
   "qty",
   "item_code",
+  "shade",
   "before_packed_qty",
   "before_status"
  ],
@@ -49,7 +50,7 @@
    "read_only": 1
   },
   {
-   "columns": 2,
+   "columns": 1,
    "fieldname": "qty",
    "fieldtype": "Int",
    "in_list_view": 1,
@@ -62,6 +63,14 @@
    "label": "Item Code",
    "options": "Item",
    "read_only": 1
+  },
+  {
+   "fieldname": "shade",
+   "fieldtype": "Data",
+   "label": "Shade",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 1
   },
   {
    "fieldname": "before_packed_qty",
@@ -83,7 +92,7 @@
  "index_web_pages_for_search": 0,
  "istable": 1,
  "links": [],
- "modified": "2026-12-08 10:00:00.000000",
+ "modified": "2026-12-15 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Velocity CTP",
  "name": "Packing List Bundle",

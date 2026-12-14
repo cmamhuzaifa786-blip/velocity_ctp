@@ -707,18 +707,22 @@ class Trace:
 				 missing=_("Cut without a Fabric Issue on the Job Map."))  # fmt: skip
 
 	def cutting(self) -> None:
+		from velocity_ctp.cutting.shade import batch_shades
+
 		markers = []
-		for mk in live("Cutting Marker", {"garment_order": self.go.name},
-					   ["name", "creation", "docstatus", "status", "colour", "batch_no", "no_of_plies", "marker_length",
-						"total_planned_pieces", "fabric_required", "cutting_party", "cutting_order"]):  # fmt: skip
+		marker_rows = live("Cutting Marker", {"garment_order": self.go.name},
+						   ["name", "creation", "docstatus", "status", "colour", "batch_no", "no_of_plies", "marker_length",
+							"total_planned_pieces", "fabric_required", "cutting_party", "cutting_order"])  # fmt: skip
+		shades = batch_shades(mk.batch_no for mk in marker_rows)
+		for mk in marker_rows:
 			check, message = draft_note(mk)
 			if check == OK and not mk.cutting_order:
 				check, message = WARN, _("Not linked to a Cutting Order.")
 			markers.append(
 				row("Cutting Marker", mk.name, mk.creation, doc_status(mk), party=mk.cutting_party, qty=mk.total_planned_pieces,
-					details=_("{0} · lot {1} · {2} plies x {3} m · fabric {4} m").format(
-						mk.colour, mk.batch_no or "—", cint(mk.no_of_plies), flt(mk.marker_length, 2),
-						flt(mk.fabric_required, 1)),
+					details=_("{0} · lot {1} · shade {2} · {3} plies x {4} m · fabric {5} m").format(
+						mk.colour, mk.batch_no or "—", shades.get(mk.batch_no) or "—", cint(mk.no_of_plies),
+						flt(mk.marker_length, 2), flt(mk.fabric_required, 1)),
 					check=check, message=message)
 			)  # fmt: skip
 		self.add("cutting_marker", _("Cutting Markers"), markers)
@@ -736,6 +740,8 @@ class Trace:
 				continue
 			pieces = frappe.get_all("Cut Receive Piece", filters={"parent": name, "garment_order": self.go.name},
 									fields=["cut_qty", "rejected_qty", "good_qty"])  # fmt: skip
+			cut_shades = sorted(set(frappe.get_all("Bundle", filters={"cut_receive": name, "garment_order": self.go.name,
+																	 "shade": ("is", "set")}, pluck="shade")))  # fmt: skip
 			good = sum(flt(p.good_qty) for p in pieces)
 			rejected = sum(flt(p.rejected_qty) for p in pieces)
 			if cint(cr.docstatus) == 1:
@@ -759,6 +765,7 @@ class Trace:
 				row("Cut Receive", cr.name, cr.posting_date, doc_status(cr), party=cr.cutting_party, qty=good,
 					details=_("Cut {0} · rejected {1} · {2} bundles").format(qty_str(good + rejected), qty_str(rejected),
 																			cint(cr.bundle_count))
+					+ (" · " + _("shade {0}").format(", ".join(cut_shades)) if cut_shades else "")
 					+ (" · " + _("service order {0}").format(cr.service_order) if cr.service_order else ""),
 					check=check, message=message)
 			)  # fmt: skip
@@ -766,7 +773,12 @@ class Trace:
 
 	def bundles(self) -> None:
 		rows = frappe.get_all("Bundle", filters={"garment_order": self.go.name},
-							  fields=["status", "current_process", "qty", "cut_qty", "pending_repair_qty", "packed_qty"])  # fmt: skip
+							  fields=["status", "current_process", "qty", "cut_qty", "pending_repair_qty", "packed_qty",
+									  "order_colour", "colour", "shade"])  # fmt: skip
+		colour_shades: dict[str, set] = defaultdict(set)
+		for b in rows:
+			if b.shade:
+				colour_shades[b.order_colour or b.colour].add(b.shade)
 		by_state = defaultdict(lambda: [0, 0.0])
 		for b in rows:
 			key = _(b.status) + (
@@ -790,11 +802,20 @@ class Trace:
 					qty_str(bundle_cut), qty_str(self.cut_good)
 				),
 			)
+		mixed = {c: v for c, v in colour_shades.items() if len(v) > 1}
+		if check == OK and mixed:
+			check, message = (
+				WARN,
+				_("Mixed shades: {0}.").format(
+					"; ".join(f"{c} ({', '.join(sorted(v))})" for c, v in sorted(mixed.items()))
+				),
+			)
 		docs = []
 		if rows:
 			docs.append(
 				row("Bundle", None, status=_("{0} bundles").format(len(rows)), qty=self.bundle_qty,
-					details=_("made for {0} pcs at cutting").format(qty_str(bundle_cut)) + " · " + " · ".join(f"{k}: {v[0]} ({qty_str(v[1])} pcs)" for k, v in sorted(by_state.items())),
+					details=_("made for {0} pcs at cutting").format(qty_str(bundle_cut)) + " · " + " · ".join(f"{k}: {v[0]} ({qty_str(v[1])} pcs)" for k, v in sorted(by_state.items()))
+					+ ("".join(f" · {c}: " + _("shade {0}").format(", ".join(sorted(v))) for c, v in sorted(colour_shades.items()))),
 					check=check, message=message)
 			)  # fmt: skip
 		self.add(

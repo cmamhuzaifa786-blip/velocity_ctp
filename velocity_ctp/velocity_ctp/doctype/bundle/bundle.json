@@ -16,6 +16,8 @@
   "size",
   "inseam",
   "item_code",
+  "fabric_batch",
+  "shade",
   "qty",
   "bundle_no_in_lot",
   "bundles_in_lot",
@@ -106,6 +108,22 @@
    "label": "Item Code",
    "options": "Item",
    "read_only": 1
+  },
+  {
+   "fieldname": "fabric_batch",
+   "fieldtype": "Link",
+   "label": "Fabric Batch",
+   "options": "Batch",
+   "read_only": 1,
+   "description": "Batch laid on the Cutting Marker this bundle was cut from."
+  },
+  {
+   "fieldname": "shade",
+   "fieldtype": "Data",
+   "label": "Shade",
+   "read_only": 1,
+   "in_standard_filter": 1,
+   "in_list_view": 1
   },
   {
    "fieldname": "qty",
@@ -220,7 +238,7 @@
  "in_create": 1,
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-08 10:00:00.000000",
+ "modified": "2026-12-15 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Velocity CTP",
  "name": "Bundle",

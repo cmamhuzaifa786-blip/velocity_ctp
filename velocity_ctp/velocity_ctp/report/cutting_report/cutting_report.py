@@ -19,6 +19,7 @@ from frappe import _
 from frappe.utils import cint, flt, getdate
 
 from velocity_ctp.cutting.settings import get_settings
+from velocity_ctp.cutting.shade import batch_shades
 
 NUMERIC_FIELDS = (
 	"fabric_issued", "fabric_used", "fabric_returned", "fabric_balance", "fabric_required",
@@ -44,6 +45,7 @@ def get_columns() -> list[dict]:
 		{"fieldname": "cut_colour", "label": _("Cut Colour"), "fieldtype": "Data", "width": 115},
 		{"fieldname": "fabric_item", "label": _("Fabric"), "fieldtype": "Link", "options": "Item", "width": 195},
 		{"fieldname": "batch_no", "label": _("Batch"), "fieldtype": "Link", "options": "Batch", "width": 290},
+		{"fieldname": "shade", "label": _("Shade"), "fieldtype": "Data", "width": 90},
 		{"fieldname": "fabric_issued", "label": _("Fabric Issued"), "fieldtype": "Float", "precision": 2, "width": 125},
 		{"fieldname": "fabric_used", "label": _("Fabric Used"), "fieldtype": "Float", "precision": 2, "width": 120},
 		{"fieldname": "fabric_returned", "label": _("Fabric Returned"), "fieldtype": "Float", "precision": 2, "width": 140},
@@ -194,6 +196,9 @@ def get_data(filters: frappe._dict) -> list[dict]:
 			child["fabric_required"] += flt(fabric.required_qty)
 
 	alert = flt(get_settings().fabric_wastage_alert_percent)
+	shades = batch_shades(key[2] for key in parents)
+	for row in [*parents.values(), *children.values()]:
+		row["shade"] = shades.get(row["batch_no"]) or ""
 	data = []
 	for key in sorted(parents):
 		parent = parents[key]

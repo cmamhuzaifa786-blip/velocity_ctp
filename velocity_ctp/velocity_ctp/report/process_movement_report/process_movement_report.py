@@ -48,6 +48,7 @@ def columns() -> list[dict]:
 		{"fieldname": "style", "label": _("Style"), "fieldtype": "Link", "options": "Style", "width": 165},
 		{"fieldname": "colour", "label": _("Colour"), "fieldtype": "Data", "width": 115},
 		{"fieldname": "size", "label": _("Size"), "fieldtype": "Data", "width": 95},
+		{"fieldname": "shade", "label": _("Shade"), "fieldtype": "Data", "width": 80},
 		{"fieldname": "bundle", "label": _("Bundle"), "fieldtype": "Link", "options": "Bundle", "width": 125},
 		{"fieldname": "issued", "label": _("Issued"), "fieldtype": "Int", "width": 85},
 		{"fieldname": "fresh", "label": _("Fresh"), "fieldtype": "Int", "width": 80},
@@ -131,6 +132,9 @@ def data(filters: frappe._dict) -> list[dict]:
 			rows.append(line)
 	styles = dict(frappe.get_all("Garment Order", filters={"name": ("in", list({r["garment_order"] for r in rows}) or [""])},
 	                             fields=["name", "style"], as_list=True))  # fmt: skip
+	shades = dict(frappe.get_all("Bundle", filters={"name": ("in", list({r["bundle"] for r in rows}) or [""])},
+	                             fields=["name", "shade"], as_list=True))  # fmt: skip
 	for line in rows:
 		line.setdefault("style", styles.get(line["garment_order"]))
+		line["shade"] = shades.get(line["bundle"]) or ""
 	return sorted(rows, key=lambda x: (x["posting_date"], x["document"], x["bundle"]))

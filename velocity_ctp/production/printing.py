@@ -9,18 +9,22 @@ from frappe.utils import cint
 
 
 def get_challan_lines(process_issue: str) -> list[dict]:
-	"""Bundles of a Process Issue grouped by order, colour, size and inseam, in size-set order."""
+	"""Bundles of a Process Issue grouped by order, colour, size, inseam and shade, in size-set order."""
 	frappe.has_permission("Process Issue", "print", process_issue, throw=True)
 	doc = frappe.get_doc("Process Issue", process_issue)
+	shades = dict(frappe.get_all("Bundle", filters={"name": ("in", [r.bundle for r in doc.bundles] or [""])},
+	                             fields=["name", "shade"], as_list=True))  # fmt: skip
 	lines: OrderedDict = OrderedDict()
 	for row in sorted(
 		doc.bundles,
-		key=lambda r: (r.garment_order or "", r.colour or "", _size_rank(r), r.get("inseam") or "", r.bundle),
-	):
-		key = (row.garment_order, row.colour, row.size, row.get("inseam") or "")
+		key=lambda r: (r.garment_order or "", r.colour or "", _size_rank(r), r.get("inseam") or "",
+		               shades.get(r.bundle) or "", r.bundle),
+	):  # fmt: skip
+		shade = shades.get(row.bundle) or ""
+		key = (row.garment_order, row.colour, row.size, row.get("inseam") or "", shade)
 		line = lines.setdefault(
 			key, {"garment_order": row.garment_order, "style": row.style, "colour": row.colour, "size": row.size,
-			      "inseam": row.get("inseam") or "", "bundles": [], "qty": 0}
+			      "inseam": row.get("inseam") or "", "shade": shade, "bundles": [], "qty": 0}
 		)  # fmt: skip
 		line["bundles"].append(row.bundle)
 		line["qty"] += cint(row.qty)

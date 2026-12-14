@@ -9,7 +9,7 @@ from frappe import _
 from frappe.query_builder.functions import Count
 from frappe.utils import cint, now_datetime
 
-from velocity_ctp.cutting import code128
+from velocity_ctp.cutting import code128, shade
 from velocity_ctp.cutting.settings import get_settings
 from velocity_ctp.cutting.stock import CUTTING_PROCESS, get_cutting_wip
 
@@ -43,22 +43,31 @@ def create_bundles(cut_receive) -> int:
 		)
 	)
 
-	# Group good pieces per order + colour + size + inseam (a Cut Receive may list the same line twice).
-	lines: dict[tuple[str, str, str, str], dict] = {}
+	# Group good pieces per order + colour + size + inseam + fabric batch (a Cut Receive may list the same
+	# line twice; markers of different batches give separate bundles, so a bundle never mixes shades).
+	batches = shade.marker_batches(p.cutting_marker for p in cut_receive.pieces)
+	lines: dict[tuple[str, str, str, str, str], dict] = {}
 	for row in cut_receive.pieces:
 		good = cint(row.cut_qty) - cint(row.rejected_qty)
 		if good <= 0:
 			continue
-		key = (row.garment_order, row.colour, row.size, row.get("inseam") or "")  # order colour
+		info = batches.get(row.cutting_marker) or frappe._dict(batch_no=None, shade="")
+		key = (row.garment_order, row.colour, row.size, row.get("inseam") or "", info.batch_no or "")
 		line = lines.setdefault(
-			key, {"item_code": row.item_code, "cut_colour": row.get("cut_colour") or row.colour, "qty": 0}
+			key,
+			{
+				"item_code": row.item_code,
+				"cut_colour": row.get("cut_colour") or row.colour,
+				"shade": info.shade,
+				"qty": 0,
+			},
 		)
 		line["qty"] += good
 
 	created = 0
 	total_in_bundles = 0
 	now = now_datetime()
-	for (order, colour, size, inseam), line in lines.items():
+	for (order, colour, size, inseam, batch), line in lines.items():
 		parts = split_into_bundles(line["qty"], bundle_size)
 		for number, qty in enumerate(parts, start=1):
 			bundle = frappe.get_doc(
@@ -73,6 +82,8 @@ def create_bundles(cut_receive) -> int:
 					"size": size,
 					"inseam": inseam or None,
 					"item_code": line["item_code"],
+					"fabric_batch": batch or None,
+					"shade": line["shade"] or None,
 					"qty": qty,
 					"cut_qty": qty,
 					"bundle_no_in_lot": number,
@@ -176,6 +187,8 @@ def get_bundle_tickets(cut_receive: str, ticket_size: str | None = None) -> dict
 			"qty",
 			"bundle_no_in_lot",
 			"bundles_in_lot",
+			"fabric_batch",
+			"shade",
 		],
 		order_by="garment_order asc, colour asc, size asc, inseam asc, bundle_no_in_lot asc",
 	)

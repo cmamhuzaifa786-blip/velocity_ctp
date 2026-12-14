@@ -13,6 +13,7 @@
   "cut_over_tolerance_percent",
   "column_break_2",
   "fabric_wastage_alert_percent",
+  "block_mixed_shades",
   "allow_fabric_issue_without_request",
   "section_costing",
   "target_margin_percent",
@@ -95,6 +96,13 @@
    "fieldname": "fabric_wastage_alert_percent",
    "fieldtype": "Percent",
    "label": "Fabric Wastage Alert %"
+  },
+  {
+   "default": "0",
+   "fieldname": "block_mixed_shades",
+   "fieldtype": "Check",
+   "label": "Block mixed shades per colour",
+   "description": "Refuse a Cut Receive when one garment order colour is cut from fabric batches of different shades. Off: it is a warning in the timeline."
   },
   {
    "default": "0",
@@ -234,7 +242,7 @@
  "index_web_pages_for_search": 0,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-09 09:00:00.000000",
+ "modified": "2026-12-15 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Velocity CTP",
  "name": "Velocity Settings",

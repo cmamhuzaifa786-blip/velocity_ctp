@@ -12,7 +12,7 @@ from frappe.model.document import Document
 from frappe.utils import cint, flt
 
 from velocity_ctp.costing import excess
-from velocity_ctp.cutting import bundles, ledger, stock
+from velocity_ctp.cutting import bundles, ledger, shade, stock
 from velocity_ctp.cutting.settings import get_settings
 from velocity_ctp.setup.install import get_default_company
 from velocity_ctp.velocity_ctp.doctype.style.style import size_label, variant_key
@@ -30,6 +30,8 @@ class CutReceive(Document):
 		self.validate_fabric()
 		self.set_rates()
 		self.calculate_totals()
+		if getattr(self, "_action", None) != "submit":
+			shade.check_cut_receive(self)  # mixed shades per order colour: a warning while drafting
 
 	# ------------------------------------------------------------------
 	# Cutting cost: contractor (service order or piece rate) or in-house absorption
@@ -102,6 +104,7 @@ class CutReceive(Document):
 	def before_submit(self) -> None:
 		# Fabric above the Cost Sheet allowance: a warning up to the alert level, then it needs an approval.
 		excess.enforce(self)
+		shade.check_cut_receive(self, submitting=True)  # mixed shades: blocked or recorded in the timeline
 		self.set_rates()
 		self.validate_service_quantities()
 		if cint(self.total_good_qty) <= 0:
