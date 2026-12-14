@@ -11,6 +11,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import cint, flt
 
+from velocity_ctp.costing import excess
 from velocity_ctp.cutting import bundles, ledger, stock
 from velocity_ctp.cutting.settings import get_settings
 from velocity_ctp.setup.install import get_default_company
@@ -95,7 +96,12 @@ class CutReceive(Document):
 		account = CONTRACTOR_ACCRUAL if self.cutting_party else OVERHEADS_ABSORBED
 		return per_group, ({account: total} if total > 0 else {})
 
+	def onload(self) -> None:
+		excess.set_onload(self)
+
 	def before_submit(self) -> None:
+		# Fabric above the Cost Sheet allowance: a warning up to the alert level, then it needs an approval.
+		excess.enforce(self)
 		self.set_rates()
 		self.validate_service_quantities()
 		if cint(self.total_good_qty) <= 0:

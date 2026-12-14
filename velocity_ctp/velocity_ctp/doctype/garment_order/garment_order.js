@@ -27,6 +27,10 @@ frappe.ui.form.on("Garment Order", {
 
 	refresh(frm) {
 		cost_sheet_notice(frm);
+		frappe.require("/assets/velocity_ctp/js/excess.js", () => {
+			velocity.excess.refresh(frm);
+			velocity.excess.render_budget(frm);
+		});
 		frm.toggle_display("items", !!frm.vt_show_rows);
 		vt_matrix.load(frm);
 		add_action_buttons(frm);

@@ -19,6 +19,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import add_days, cint, flt, getdate, nowdate
 
+from velocity_ctp.costing import excess
 from velocity_ctp.cutting.stock import get_warehouse, is_fabric_group
 from velocity_ctp.setup.install import WIP_WAREHOUSES, get_default_company
 
@@ -78,6 +79,12 @@ def required(value: float, uom: str | None) -> float:
 
 
 class MaterialPlan(Document):
+	def onload(self) -> None:
+		excess.set_onload(self)
+
+	def before_submit(self) -> None:
+		excess.enforce(self)  # wastage or accessory excess above the Cost Sheet's needs an approval
+
 	def validate(self) -> None:
 		if not self.company:
 			self.company = get_default_company()

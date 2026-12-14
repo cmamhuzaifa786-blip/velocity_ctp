@@ -23,6 +23,7 @@ frappe.ui.form.on("Cut Receive", {
 	},
 
 	refresh(frm) {
+		frappe.require("/assets/velocity_ctp/js/excess.js", () => velocity.excess.refresh(frm));
 		if (frm.doc.docstatus === 0 && frm.doc.job_map) {
 			frm.add_custom_button(__("Get Planned Markers"), () => get_markers(frm));
 		}

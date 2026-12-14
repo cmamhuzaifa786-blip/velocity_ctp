@@ -16,6 +16,7 @@ frappe.ui.form.on("Material Plan", {
 
 	refresh(frm) {
 		load_order(frm);
+		frappe.require("/assets/velocity_ctp/js/excess.js", () => velocity.excess.refresh(frm));
 		if (frm.doc.docstatus === 0 && frm.doc.garment_order) {
 			frm.add_custom_button(__("Load from Cost Sheet"), () => load_cost_sheet(frm));
 			for (const [label, basis] of [

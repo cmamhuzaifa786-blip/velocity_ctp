@@ -33,6 +33,12 @@
   "total_fabric_used",
   "wastage_percent",
   "contractor_amount",
+  "section_excess_approval",
+  "over_excess_reason",
+  "column_break_excess",
+  "over_excess_approved_by",
+  "over_excess_approved_on",
+  "over_excess_approved_percent",
   "amended_from"
  ],
  "fields": [
@@ -220,11 +226,53 @@
    "read_only": 1
   },
   {
-   "description": "Total cut qty \u00d7 piece rate.",
+   "description": "Total cut qty × piece rate.",
    "fieldname": "contractor_amount",
    "fieldtype": "Currency",
    "label": "Contractor Amount",
    "read_only": 1
+  },
+  {
+   "collapsible": 1,
+   "collapsible_depends_on": "eval:doc.over_excess_reason || doc.over_excess_approved_by",
+   "fieldname": "section_excess_approval",
+   "fieldtype": "Section Break",
+   "label": "Excess Approval",
+   "depends_on": "eval:!doc.__islocal"
+  },
+  {
+   "description": "Why the fabric used is above the Cost Sheet allowance by more than the Fabric Wastage Alert %. A Velocity Cutting Approver approves it (Approve Excess).",
+   "fieldname": "over_excess_reason",
+   "fieldtype": "Small Text",
+   "label": "Reason for the Excess",
+   "no_copy": 1
+  },
+  {
+   "fieldname": "column_break_excess",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "over_excess_approved_by",
+   "fieldtype": "Link",
+   "label": "Excess Approved By",
+   "options": "User",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "over_excess_approved_on",
+   "fieldtype": "Datetime",
+   "label": "Excess Approved On",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "description": "The approval covers the document up to this level.",
+   "fieldname": "over_excess_approved_percent",
+   "fieldtype": "Percent",
+   "label": "Excess Approved Up To",
+   "read_only": 1,
+   "no_copy": 1
   },
   {
    "fieldname": "amended_from",
@@ -239,7 +287,7 @@
  "index_web_pages_for_search": 0,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-12-08 11:00:00.000000",
+ "modified": "2026-12-15 11:00:00.000000",
  "modified_by": "Administrator",
  "module": "Velocity CTP",
  "name": "Cut Receive",
@@ -279,6 +327,12 @@
    "read": 1,
    "report": 1,
    "role": "Velocity Merchandiser"
+  },
+  {
+   "read": 1,
+   "print": 1,
+   "report": 1,
+   "role": "Velocity Cutting Approver"
   }
  ],
  "sort_field": "modified",

@@ -10,6 +10,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import cint, flt, getdate, nowdate
 
+from velocity_ctp.costing import excess
 from velocity_ctp.setup.install import get_default_company
 from velocity_ctp.velocity_ctp.doctype.style.style import size_label, variant_key
 
@@ -23,6 +24,9 @@ def excess_for(order_qty: int, excess_percent: float) -> int:
 
 
 class GarmentOrder(Document):
+	def onload(self) -> None:
+		excess.set_onload(self)
+
 	def validate(self) -> None:
 		self.set_defaults()
 		self.validate_dates()
@@ -215,6 +219,8 @@ class GarmentOrder(Document):
 
 	def before_submit(self) -> None:
 		from velocity_ctp.cutting.settings import get_settings
+
+		excess.enforce(self)  # Excess % above the Cost Sheet's needs an approval
 
 		if self.order_type == "Bulk" and not self.cost_sheet and cint(get_settings().require_cost_sheet):
 			frappe.throw(
