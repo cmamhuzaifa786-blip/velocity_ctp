@@ -266,15 +266,16 @@ class CuttingOrder(Document):
 		return need, _("Material Plan")
 
 
-def requested_fabric(cutting_order: str) -> dict[str, float]:
-	"""Fabric already asked for on Cutting Requests of this order that are not cancelled."""
+def requested_fabric(cutting_order: str, exclude: str | None = None) -> dict[str, float]:
+	"""Fabric already asked for on Cutting Requests of this order that are not cancelled (other than
+	`exclude`)."""
 	result: dict[str, float] = defaultdict(float)
 	for item, qty in frappe.db.sql(
 		"""select mri.item_code, sum(mri.stock_qty) from `tabMaterial Request Item` mri
 		join `tabMaterial Request` mr on mr.name = mri.parent
-		where mr.cutting_order = %s and mr.docstatus < 2 and mr.status != 'Stopped'
+		where mr.cutting_order = %s and mr.docstatus < 2 and mr.status != 'Stopped' and mr.name != %s
 		group by mri.item_code""",
-		cutting_order,
+		(cutting_order, exclude or ""),
 	):
 		result[item] = flt(qty)
 	return result

@@ -182,6 +182,7 @@ doc_events = {
 		"validate": [
 			BUYING + "material_request_validate",
 			"velocity_ctp.cutting.requests.validate_cutting_request",
+			"velocity_ctp.cutting.requests.set_planned",
 		],
 	},
 	"Purchase Order": {
@@ -237,6 +238,8 @@ VELOCITY_CUSTOM_FIELDS = [
 	"Material Request-rejection_reason",
 	"Material Request-cutting_order",
 	"Material Request-job_map",
+	"Material Request-over_request_reason",
+	"Material Request Item-planned_qty",
 	"Purchase Order-section_velocity",
 	"Purchase Order-po_category",
 	"Purchase Order-po_type",
