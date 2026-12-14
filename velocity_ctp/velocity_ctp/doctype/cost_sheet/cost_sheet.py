@@ -17,6 +17,7 @@ from frappe.model.document import Document
 from frappe.model.naming import make_autoname
 from frappe.utils import cint, flt, now_datetime
 
+from velocity_ctp.approvals import check_approver, check_rejecter, may_approve, may_reject, note_self_approval
 from velocity_ctp.costing import calc
 from velocity_ctp.cutting.stock import is_fabric_group
 from velocity_ctp.setup.install import get_default_company
@@ -31,7 +32,9 @@ class CostSheet(Document):
 		from velocity_ctp.cutting.settings import get_settings
 
 		self.set_onload("target_margin", flt(get_settings().target_margin_percent))
-		self.set_onload("is_approver", APPROVER_ROLE in frappe.get_roles())
+		approver = APPROVER_ROLE in frappe.get_roles()
+		self.set_onload("can_approve", approver and may_approve(self))
+		self.set_onload("can_reject", approver and may_reject(self))
 		if self.status == "Superseded":
 			self.set_onload("current_revision", current_revision(self.name))
 
@@ -199,19 +202,14 @@ def approve(cost_sheet: str) -> str:
 	doc = _load(cost_sheet, "submit")
 	if doc.status != "Pending Approval":
 		frappe.throw(_("Only a Cost Sheet that is Pending Approval can be approved."))
-	if doc.owner == frappe.session.user:
-		frappe.throw(
-			_(
-				"You created Cost Sheet {0}, so you cannot approve it. Another approver must approve it."
-			).format(frappe.bold(doc.name)),
-			title=_("Self-Approval Not Allowed"),
-		)
+	check_approver(doc)  # not your own, except Administrator
 	doc.status = "Approved"
 	doc.approved_by = frappe.session.user
 	doc.approved_on = now_datetime()
 	doc.rejection_reason = None
 	doc.flags.approval_action = True
 	doc.submit()
+	note_self_approval(doc)
 	doc.supersede_previous()
 	return doc.status
 
@@ -222,6 +220,7 @@ def reject(cost_sheet: str, reason: str) -> str:
 	doc = _load(cost_sheet)
 	if doc.status != "Pending Approval":
 		frappe.throw(_("Only a Cost Sheet that is Pending Approval can be rejected."))
+	check_rejecter(doc)
 	if not (reason or "").strip():
 		frappe.throw(_("Please enter the reason for rejecting this Cost Sheet."))
 	doc.status = "Rejected"
@@ -229,6 +228,7 @@ def reject(cost_sheet: str, reason: str) -> str:
 	doc.flags.approval_action = True
 	doc.save()
 	doc.add_comment("Info", _("Rejected: {0}").format(reason.strip()))
+	note_self_approval(doc, "Reject")
 	return doc.status
 
 

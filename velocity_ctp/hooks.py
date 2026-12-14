@@ -163,6 +163,14 @@ GATE_PURCHASE = "velocity_ctp.shipping.gate_purchase."
 SHIPPING = "velocity_ctp.shipping."
 
 doc_events = {
+	# Approvals: Administrator may approve their own documents (and only they approve them); see approvals.py.
+	"*": {
+		"validate": "velocity_ctp.approvals.validate_workflow_approval",
+		"on_change": "velocity_ctp.approvals.note_workflow_approval",
+	},
+	"Workflow Action": {
+		"before_insert": "velocity_ctp.approvals.workflow_action_before_insert",
+	},
 	"Item": {
 		"validate": "velocity_ctp.cutting.item_hooks.validate_fabric_batch",
 	},
@@ -215,6 +223,8 @@ doc_events = {
 # "Update Items" on a Purchase Order: only Velocity PO Approver L1 may change items, rates or quantities.
 override_whitelisted_methods = {
 	"erpnext.controllers.accounts_controller.update_child_qty_rate": BUYING + "update_child_qty_rate",
+	# Workflow buttons: no approval actions on Administrator's documents for other users.
+	"frappe.model.workflow.get_transitions": "velocity_ctp.approvals.get_transitions",
 }
 
 # Custom fields on core DocTypes (fields only; no custom permissions on core DocTypes).

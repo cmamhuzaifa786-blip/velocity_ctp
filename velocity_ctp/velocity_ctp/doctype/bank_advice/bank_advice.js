@@ -21,7 +21,12 @@ frappe.ui.form.on("Bank Advice", {
 			frm.add_custom_button(__("Get Payments"), () => get_payments(frm));
 		}
 		if (frm.doc.docstatus === 0 && frm.doc.workflow_state === "Pending Approval") {
-			frm.set_intro(__("Waiting for a Velocity Accounts Approver. You cannot approve your own advice."), "orange");
+			frm.set_intro(
+				frm.doc.owner === "Administrator"
+					? __("Waiting for Administrator, who created this advice.")
+					: __("Waiting for a Velocity Accounts Approver. You cannot approve your own advice."),
+				"orange"
+			);
 		}
 	},
 

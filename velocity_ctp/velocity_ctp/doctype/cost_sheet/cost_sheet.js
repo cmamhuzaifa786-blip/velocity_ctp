@@ -88,12 +88,14 @@ function add_buttons(frm) {
 			frm.is_dirty() ? frm.save().then(go) : go();
 		}).addClass("btn-primary");
 	}
-	if (status === "Pending Approval" && onload.is_approver) {
+	if (status === "Pending Approval" && onload.can_approve) {
 		frm.add_custom_button(__("Approve"), () => {
 			frappe.confirm(__("Approve Cost Sheet {0}? It will be submitted and become the basis for orders.", [frm.doc.name]), () =>
 				call_action("approve", { cost_sheet: frm.doc.name }, frm, __("Approved")).then(() => frm.reload_doc())
 			);
 		}).addClass("btn-primary");
+	}
+	if (status === "Pending Approval" && onload.can_reject) {
 		frm.add_custom_button(__("Reject"), () => {
 			frappe.prompt(
 				{ fieldname: "reason", fieldtype: "Small Text", label: __("Reason for rejection"), reqd: 1 },
