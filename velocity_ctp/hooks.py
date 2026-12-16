@@ -19,15 +19,14 @@ website_context = {
 }
 
 # Each item in the list will be shown as an app in the apps page
-# add_to_apps_screen = [
-# 	{
-# 		"name": "velocity_ctp",
-# 		"logo": "/assets/velocity_ctp/logo.png",
-# 		"title": "Velocity CTP",
-# 		"route": "/velocity_ctp",
-# 		"has_permission": "velocity_ctp.api.permission.has_app_permission"
-# 	}
-# ]
+add_to_apps_screen = [
+	{
+		"name": "velocity_ctp",
+		"title": "Velocity CTP",
+		"logo": "/assets/velocity_ctp/images/velocity_favicon.png",
+		"route": "/desk/velocity-home",
+	}
+]
 
 # Includes in <head>
 # ------------------
