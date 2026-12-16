@@ -124,6 +124,9 @@ PRODUCT_CATEGORIES = ("5 Pocket Pant", "Cargo Pant", "Chino Pant", "Short", "Ski
 
 def after_install() -> None:
 	"""Hook for new sites. Skips quietly when the setup wizard has not created a company yet."""
+	from velocity_ctp.setup.navigation import ensure_navigation
+
+	ensure_navigation()  # the grouped Velocity sidebar and desktop icon, whatever the company state
 	if not get_default_company(throw=False):
 		print(
 			"Velocity CTP: no default company yet. Run velocity_ctp.setup.install.setup_masters after the setup wizard."

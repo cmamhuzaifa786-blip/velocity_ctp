@@ -8,9 +8,49 @@ You can install this app using the [bench](https://github.com/frappe/bench) CLI:
 
 ```bash
 cd $PATH_TO_YOUR_BENCH
-bench get-app $URL_OF_THIS_REPO --branch Develop
-bench install-app velocity_ctp
+bench get-app $URL_OF_THIS_REPO --branch develop
+bench --site <site> install-app velocity_ctp
 ```
+
+ERPNext is a required app (`required_apps`), so `install-app velocity_ctp` installs it first if the site
+does not have it yet.
+
+### Requirements
+
+| Component | Required | Tested with |
+|---|---|---|
+| Frappe Framework | version-16 branch (v16.x) | 16.36.0 |
+| ERPNext | version-16 branch (v16.x) | 16.37.0 |
+| Python | 3.14 or later | 3.14.6 |
+| Node.js | 24 (as Frappe v16) | 24.21.0 |
+| MariaDB | 10.6 or later | 10.6.23 |
+
+Frappe and ERPNext must be on the same major version (16). Frappe v15 or older does not work: the
+Velocity desk navigation uses the Workspace Sidebar and Desktop Icon doctypes, which Frappe added in v16.
+
+### Velocity sidebar and desktop icon
+
+The grouped "Velocity" sidebar and its desktop icon are shipped as
+`velocity_ctp/workspace_sidebar/velocity.json` and `velocity_ctp/desktop_icon/velocity.json`. Frappe
+imports these files on install and migrate, but it skips a file when the copy in the database is newer.
+A site where Frappe had already made its own "Velocity" sidebar (only the workspace shortcuts) then kept
+that one, and the desk showed Frappe's auto-generated "Velocity CTP" module sidebar instead.
+
+So the app checks both records after install and after every migrate
+(`velocity_ctp.setup.navigation.ensure_navigation`). A record that is missing, or differs from its
+file, is imported again from the file. An icon a System Manager has hidden stays hidden. The output of
+`bench migrate` shows what was imported. If an import fails, the install or migrate carries on, prints
+`Velocity: could not sync ...`, and writes the details to the Error Log under
+"Velocity navigation sync failed".
+
+To run it by hand on a site:
+
+```bash
+bench --site <site> execute velocity_ctp.setup.navigation.ensure_navigation
+```
+
+To change the sidebar, edit it on a developer site (developer mode exports it to the JSON file) and
+commit the file. No other step is needed: the next migrate brings every site in step.
 
 ### Contributing
 

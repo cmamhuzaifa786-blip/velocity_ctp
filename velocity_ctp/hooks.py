@@ -105,6 +105,10 @@ doctype_js = {
 # before_install = "velocity_ctp.install.before_install"
 after_install = "velocity_ctp.setup.install.after_install"
 
+# The Velocity Workspace Sidebar and Desktop Icon are re-imported from their JSON files when missing or
+# outdated (Frappe skips a file when the database copy is newer). See velocity_ctp/setup/navigation.py.
+after_migrate = "velocity_ctp.setup.navigation.after_migrate"
+
 # Uninstallation
 # ------------
 
