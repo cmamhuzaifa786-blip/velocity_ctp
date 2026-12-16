@@ -19,38 +19,53 @@ does not have it yet.
 
 | Component | Required | Tested with |
 |---|---|---|
-| Frappe Framework | version-16 branch (v16.x) | 16.36.0 |
+| Frappe Framework | version-16 branch (v16.x) | 16.36.0 (local) and 16.66.0 (live) |
 | ERPNext | version-16 branch (v16.x) | 16.37.0 |
 | Python | 3.14 or later | 3.14.6 |
 | Node.js | 24 (as Frappe v16) | 24.21.0 |
 | MariaDB | 10.6 or later | 10.6.23 |
 
 Frappe and ERPNext must be on the same major version (16). Frappe v15 or older does not work: the
-Velocity desk navigation uses the Workspace Sidebar and Desktop Icon doctypes, which Frappe added in v16.
+Velocity desk navigation uses the v16 sidebar and Desktop Icon doctypes.
 
-### Velocity sidebar and desktop icon
+### Velocity sidebar, desktop icon and app entry
 
-The grouped "Velocity" sidebar and its desktop icon are shipped as
-`velocity_ctp/workspace_sidebar/velocity.json` and `velocity_ctp/desktop_icon/velocity.json`. Frappe
-imports these files on install and migrate, but it skips a file when the copy in the database is newer.
-A site where Frappe had already made its own "Velocity" sidebar (only the workspace shortcuts) then kept
-that one, and the desk showed Frappe's auto-generated "Velocity CTP" module sidebar instead.
+Frappe changed the sidebar DocType during v16, so the grouped "Velocity" sidebar is shipped in two
+formats with the same items and sections:
 
-So the app checks both records after install and after every migrate
-(`velocity_ctp.setup.navigation.ensure_navigation`). A record that is missing, or differs from its
-file, is imported again from the file. An icon a System Manager has hidden stays hidden. The output of
-`bench migrate` shows what was imported. If an import fails, the install or migrate carries on, prints
-`Velocity: could not sync ...`, and writes the details to the Error Log under
-"Velocity navigation sync failed".
+| Frappe | Sidebar DocType (child) | File |
+|---|---|---|
+| 16.36 | Workspace Sidebar (Workspace Sidebar Item) | `velocity_ctp/workspace_sidebar/velocity.json` |
+| 16.66 | Sidebar (Sidebar Item) | `velocity_ctp/velocity_ctp/sidebar/velocity/velocity.json` |
 
-To run it by hand on a site:
+The 16.36 file is the source. The 16.66 file is generated from it, so change the sidebar on a 16.36
+developer site (Frappe writes the source file), then run:
 
 ```bash
-bench --site <site> execute velocity_ctp.setup.navigation.ensure_navigation
+bench --site <site> execute velocity_ctp.setup.navigation.export_sidebar_file
 ```
 
-To change the sidebar, edit it on a developer site (developer mode exports it to the JSON file) and
-commit the file. No other step is needed: the next migrate brings every site in step.
+and commit both files. `tests/test_navigation.py` fails when the two are out of step. 16.66 needs its
+file in the module folder: its migrate deletes a standard Sidebar that has no file there.
+
+After install and after every migrate the app runs `velocity_ctp.setup.navigation.ensure_navigation`.
+It finds which DocType the running Frappe has ("Sidebar" or "Workspace Sidebar"), builds the
+"Velocity" record from the source with only the fields that DocType has, and imports it when it is
+missing or differs (Frappe itself skips a file when the database copy is newer). The record is always
+named "Velocity", so a site that already has it is updated in place, never duplicated. The desktop icon
+(`velocity_ctp/desktop_icon/velocity.json`) is synced the same way on the icon desktop; the 16.66 Apps
+desktop keeps no icon rows and shows the app entry (`add_to_apps_screen` in `hooks.py`) instead. An icon
+a System Manager has hidden stays hidden.
+
+If an import fails, the existing sidebar stays as it was, migrate carries on and prints
+`Velocity: could not sync ...`, and the details go to the Error Log under
+"Velocity navigation sync failed".
+
+Health check (Frappe version, sidebar, desktop icon, app entry):
+
+```bash
+bench --site <site> execute velocity_ctp.setup.navigation.check_navigation
+```
 
 ### Contributing
 
